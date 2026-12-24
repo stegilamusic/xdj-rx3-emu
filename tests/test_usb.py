@@ -276,6 +276,7 @@ class Saving(unittest.TestCase):
         s.insert("pc:X")
         size = 200 << 20
         put(s.dst, RECORDING, wav(size))
+        os.sync()                           # the console records for minutes, so it is already on the computer's disk: umount would wait for that too
         s.keep()
         time.sleep(1.1)
         # a drive that writes 50 MB per second: whatever is still in memory is waited for in fsync, which cannot be interrupted
