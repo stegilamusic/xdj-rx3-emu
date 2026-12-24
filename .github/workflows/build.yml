@@ -11,6 +11,14 @@ permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
+  # ------------------------------------------------------------------ nothing of the firmware in the repository
+  clean:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: No firmware, no key
+        run: bash tests/no-firmware.sh
+
   # ------------------------------------------------------------------ the engine, the same for the three systems
   engine:
     runs-on: ubuntu-24.04

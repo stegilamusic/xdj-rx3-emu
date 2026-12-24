@@ -7,6 +7,10 @@ __pycache__/
 *.key
 *.cramfs
 uImage
+XDJ-RX3_v*.zip
+*.tar.bz2*
+initramfs*
+pioneerdj_*
 /firmware/
 /keys/
 /bridge/logos.js
