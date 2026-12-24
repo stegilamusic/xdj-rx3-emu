@@ -1,11 +1,11 @@
-/* rx3-boot.c - il minimo per far girare qui /usr/bin/progressbar, la barra di accensione originale della console.
+/* rx3-boot.c - the least that lets /usr/bin/progressbar, the console's original start-up bar, run here.
  *
- * Il programma (preso dal kernel da scripts/boot-screen.py, non modificato) apre /dev/fb0, chiede com'e' fatto lo schermo e
- * ci disegna la barra. Sulla console a quel punto lo schermo e' a 16 bit; qui /dev/fb0 e' gia' quello a 32 bit del player,
- * che intanto si avvia dietro. Quindi si apre /tmp/rx3-boot.565, dove il bridge ha gia' messo il logo del kernel, e si
- * risponde "1280x800 a 16 bit". Il bridge (rx3rt.c) mostra quel file finche' esiste.
+ * The program (taken from the kernel by engine/boot-screen.py, not modified) opens /dev/fb0, asks what the screen is like and draws the bar
+ * on it. On the console the screen is 16-bit at that point; here /dev/fb0 is already the player's 32-bit one, which is starting behind it.
+ * So /tmp/rx3-boot.565 is opened instead, where the bridge has already put the kernel's logo, and the answer is "1280x800, 16 bits". The
+ * bridge (rx3rt.c) shows that file as long as it exists.
  *
- * Caricato con LD_PRELOAD solo in progressbar. Compilato -nostdlib: niente versioni di glibc piu' nuove di quella del chroot. */
+ * Loaded with LD_PRELOAD into progressbar only. Built -nostdlib: no glibc versions newer than the chroot's. */
 #include <linux/fb.h>
 
 static long sys3(long n, long a, long b, long c)

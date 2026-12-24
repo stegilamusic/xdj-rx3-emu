@@ -1,15 +1,11 @@
-/* rx3-clock.c - sostituto software del timer hardware i.MX letto da rbp.
+/* rx3-clock.c - software stand-in for the i.MX hardware timer that rbp reads.
  *
- * Nel firmware, user_space_rtc_init mappa il registro di un timer hardware e
- * v2_get_cycles / sched_clock leggono da li' un contatore libero a 32 bit che
- * avanza a 1e9/333 Hz (~3.003 MHz; sched_clock lo moltiplica per 333 = ns).
- * In emulazione quel registro non esiste. Questa funzione restituisce lo stesso
- * contatore calcolato da CLOCK_MONOTONIC; patch-player.py la scrive al posto di
- * user_space_rtc_init (0x4234c, 0x88 byte disponibili) e ci fa saltare le due
- * funzioni di lettura. Scritta da zero (equivalente funzionale del pi-clock di
- * Rx3-flx4), compilata come codice position-independent senza librerie.
+ * In the firmware, user_space_rtc_init maps a hardware timer's register, and v2_get_cycles / sched_clock read from it a free-running 32-bit
+ * counter at 1e9/333 Hz (~3.003 MHz; sched_clock multiplies it by 333 = ns). Under emulation that register does not exist. This function
+ * returns the same counter computed from CLOCK_MONOTONIC; patch-player.py writes it over user_space_rtc_init (0x4234c, 0x88 bytes
+ * available) and makes the two reading functions jump to it. Position-independent, without libraries.
  *
- * Ritorno a 64 bit con parte alta 0, come v2_get_cycles originale (mov r1,#0). */
+ * Returns 64 bits with the high part 0, like the original v2_get_cycles (mov r1,#0). */
 unsigned long long rx3_clock(void)
 {
    struct { long s, ns; } t;

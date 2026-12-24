@@ -39,7 +39,8 @@ class Rx3Audio extends AudioWorkletProcessor {
       if (this.waited > sampleRate * .15) this.margin = this.before;            // non era un buco: il firmware si e' riavviato
       this.on = true; this.gain = 0; this.low = 1e9; this.winLeft = ms(250); this.speed = 0;
     } else if (fill < need) {
-      this.on = false; this.gaps++; this.calm = 0; this.waited = 0; this.before = this.margin; this.margin = Math.min(ms(60), this.margin + ms(this.age < 4 * sampleRate ? .5 : 3));   // appena aperta la pagina i buchi non contano Atomics.store(head, 2, this.gaps);
+      this.on = false; this.gaps++; this.calm = 0; this.waited = 0; this.before = this.margin; this.margin = Math.min(ms(60), this.margin + ms(this.age < 4 * sampleRate ? .5 : 3));   // gaps while the page is opening do not count
+      Atomics.store(head, 2, this.gaps);
       this.tail(L, R, n); return true;
     }
     this.low = Math.min(this.low, fill - need);

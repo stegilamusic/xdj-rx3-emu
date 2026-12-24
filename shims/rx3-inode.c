@@ -1,12 +1,12 @@
-/* rx3-inode.c - i file dei dischi NTFS visti dal player, scritto da noi, linkato in fbshim.so.
+/* rx3-inode.c - the files of NTFS disks as the player sees them, linked into fbshim.so.
  *
- * Il player e' a 32 bit e chiede i dati dei file con le funzioni vecchie (__xstat, __fxstat, readdir), dove il numero del
- * file (inode) ha 32 bit. Sulle chiavette FAT32/exFAT basta; sui dischi NTFS che Windows passa a Linux il numero ne ha 64,
- * glibc risponde "Value too large" e il player mostra "E-8306: NO FILE" anche se il brano c'e' (menu e copertine li
- * legge con le funzioni a 64 bit, quindi si vedono). Qui il numero si ripiega in 32 bit: al player serve solo che sia
- * diverso da zero. Le grandezze che non stanno in 32 bit restano un errore, come sulla console.
+ * The player is 32-bit and asks about files with the old functions (__xstat, __fxstat, readdir), where the file's number (inode) has 32
+ * bits. That is enough on FAT32/exFAT drives; on the NTFS disks that Windows hands to Linux the number has 64, glibc answers "Value too
+ * large" and the player shows "E-8306: NO FILE" though the track is there (menus and cover art are read with the 64-bit functions, so they
+ * appear). Here the number is folded into 32 bits: all the player needs is that it is not zero. Sizes that do not fit in 32 bits remain an
+ * error, as on the console.
  *
- * Compilato -nostdlib come il resto dello shim: le strutture sono quelle di glibc 2.13 armel, scritte a mano. */
+ * Built -nostdlib like the rest of the shim: the structures are those of glibc 2.13 armel, written by hand. */
 typedef unsigned long long u64;
 typedef unsigned u32;
 
@@ -47,7 +47,7 @@ static int narrow(const struct st64 *a, struct st32 *b)
    return 0;
 }
 
-/* Prima la funzione vera; solo se il numero non ci sta si rifa' la domanda a 64 bit. */
+/* The real function first; only if the number does not fit is the question asked again in 64 bits. */
 #define WRAP(name, wide, type) \
    int name(int ver, type what, struct st32 *out) \
    { \
@@ -59,7 +59,7 @@ WRAP(__xstat, __xstat64, const char *)
 WRAP(__lxstat, __lxstat64, const char *)
 WRAP(__fxstat, __fxstat64, int)
 
-/* La voce a 32 bit si scrive dentro quella a 64, otto byte piu' in la': da "len" in poi le due coincidono. */
+/* The 32-bit entry is written inside the 64-bit one, eight bytes further on: from "len" onwards the two are the same. */
 struct de32 *readdir(void *dir)
 {
    struct de64 *a = readdir64(dir);

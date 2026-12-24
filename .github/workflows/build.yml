@@ -5,7 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       macos: { description: "Build the macOS app too", type: boolean, default: false }
+      draft: { description: "Put the files in a draft release", type: boolean, default: false }
 permissions: { contents: read }
+# The files go from one job to the next through the cache, not as artifacts: a private repository has little room for those.
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
@@ -28,10 +30,11 @@ jobs:
           docker buildx build -f engine/Dockerfile --platform linux/${{ matrix.arch }} --build-arg RX3_ID=$id --target vm --output type=local,dest=out/vm --cache-from type=gha,scope=${{ matrix.arch }} .
           gzip -9 < engine.tar > out/engine.tar.gz; echo -n $id > out/engine.id
           ls -lh out out/vm
-      - uses: actions/upload-artifact@v4
-        with: { name: "engine-${{ matrix.arch }}", path: "out/engine.*", compression-level: 0, retention-days: 7 }
-      - uses: actions/upload-artifact@v4
-        with: { name: "vm-${{ matrix.arch }}", path: out/vm, compression-level: 6, retention-days: 7 }
+          mkdir -p files && mv out files/engine-${{ matrix.arch }} && mv files/engine-${{ matrix.arch }}/vm files/vm-${{ matrix.arch }}
+      - uses: actions/cache/save@v4
+        with: { path: "files/engine-${{ matrix.arch }}", key: "engine-${{ matrix.arch }}-${{ github.sha }}-${{ github.run_id }}", enableCrossOsArchive: true }
+      - uses: actions/cache/save@v4
+        with: { path: "files/vm-${{ matrix.arch }}", key: "vm-${{ matrix.arch }}-${{ github.sha }}-${{ github.run_id }}" }
 
   # ------------------------------------------------------------------ what can be tested without a firmware
   test:
@@ -39,8 +42,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: vm-amd64, path: vm }
+      - uses: actions/cache/restore@v4
+        with: { path: "files/vm-amd64", key: "vm-amd64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil python3-cryptography genisoimage util-linux-extra qemu-system-x86 virtiofsd nodejs
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
@@ -49,7 +52,7 @@ jobs:
           bash -n engine/*.sh linux/*.sh macos/*.sh
           for f in bridge/*.js; do node --check $f; done
       - name: The virtual machine for macOS boots and answers
-        run: sudo bash tests/vm-boot.sh vm
+        run: sudo bash tests/vm-boot.sh files/vm-amd64
 
   # ------------------------------------------------------------------ the three programs
   windows:
@@ -57,26 +60,28 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: engine-amd64, path: engine-out }
+      - uses: actions/cache/restore@v4
+        with: { path: "files/engine-amd64", key: "engine-amd64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true, enableCrossOsArchive: true }
       - run: python -m pip install --quiet pillow
       - run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-      - run: windows\build.ps1 -Engine engine-out\engine.tar.gz -Id (Get-Content engine-out\engine.id) -Installer
-      - uses: actions/upload-artifact@v4
-        with: { name: windows, path: "dist/*", compression-level: 0, retention-days: 7 }
+      - run: windows\build.ps1 -Engine files\engine-amd64\engine.tar.gz -Id (Get-Content files\engine-amd64\engine.id) -Installer
+      - uses: actions/cache/save@v4
+        with: { path: dist, key: "dist-windows-${{ github.sha }}-${{ github.run_id }}", enableCrossOsArchive: true }
 
   linux:
     needs: engine
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: "engine-*" }
+      - uses: actions/cache/restore@v4
+        with: { path: "files/engine-amd64", key: "engine-amd64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true, enableCrossOsArchive: true }
+      - uses: actions/cache/restore@v4
+        with: { path: "files/engine-arm64", key: "engine-arm64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true, enableCrossOsArchive: true }
       - run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross python3-pil
           curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.43.0/nfpm_2.43.0_Linux_x86_64.tar.gz | sudo tar -xz -C /usr/local/bin nfpm
           python3 tools/make-icons.py build/icons
-          for a in amd64 arm64; do bash linux/build.sh $a engine-$a/engine.tar.gz; done
+          for a in amd64 arm64; do bash linux/build.sh $a files/engine-$a/engine.tar.gz; done
       - name: The package installs and the engine starts, as an ordinary user
         run: |
           sudo apt-get install -y ./dist/*-linux-amd64.deb
@@ -84,8 +89,8 @@ jobs:
           curl -fsS http://localhost:4480/api/status; echo; curl -fsS http://localhost:4480/ | grep -q "Set up the console"
           pkill -f 'bin/xdj-rx3-emulator' ; sleep 2; cat ~/.local/share/xdj-rx3-emulator/start.log
           if curl -fsS http://localhost:4480/api/status; then echo "still running"; exit 1; fi
-      - uses: actions/upload-artifact@v4
-        with: { name: linux, path: "dist/*", compression-level: 0, retention-days: 7 }
+      - uses: actions/cache/save@v4
+        with: { path: dist, key: "dist-linux-${{ github.sha }}-${{ github.run_id }}" }
 
   macos:
     needs: engine
@@ -94,33 +99,38 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: "vm-${{ matrix.engine }}", path: vm }
+      - uses: actions/cache/restore@v4
+        with: { path: "files/vm-${{ matrix.engine }}", key: "vm-${{ matrix.engine }}-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
       - run: |
           python3 -m venv /tmp/v && /tmp/v/bin/pip install --quiet pillow && /tmp/v/bin/python tools/make-icons.py build/icons
-          bash macos/build.sh ${{ matrix.arch }} vm
+          bash macos/build.sh ${{ matrix.arch }} files/vm-${{ matrix.engine }}
       - name: The app starts its engine (where the runner allows virtual machines)
         run: |
           mkdir -p report
           perl -e 'alarm 150; exec @ARGV' "build/macos/XDJ-RX3 Emulator.app/Contents/MacOS/XDJ-RX3 Emulator" --selftest "$PWD/report" || echo "exit code $?"
           cat report/report.txt || true
-      - uses: actions/upload-artifact@v4
-        with: { name: "macos-${{ matrix.arch }}", path: "dist/*", compression-level: 0, retention-days: 7 }
-      - uses: actions/upload-artifact@v4
-        with: { name: "macos-report-${{ matrix.arch }}", path: report, retention-days: 7 }
+      - uses: actions/cache/save@v4
+        with: { path: dist, key: "dist-macos-${{ matrix.arch }}-${{ github.sha }}-${{ github.run_id }}" }
 
-  # ------------------------------------------------------------------ a tag makes a draft release: a person publishes it
+  # ------------------------------------------------------------------ a draft release: a person publishes it
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ !cancelled() && !failure() && (startsWith(github.ref, 'refs/tags/') || inputs.draft) }}
     needs: [test, windows, linux, macos]
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: files }
+      - uses: actions/cache/restore@v4
+        with: { path: dist, key: "dist-windows-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true, enableCrossOsArchive: true }
+      - uses: actions/cache/restore@v4
+        with: { path: dist, key: "dist-linux-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: dist, key: "dist-macos-arm64-${{ github.sha }}-${{ github.run_id }}" }
+      - uses: actions/cache/restore@v4
+        with: { path: dist, key: "dist-macos-x86_64-${{ github.sha }}-${{ github.run_id }}" }
       - run: |
-          mkdir dist && find files \( -name 'XDJ-RX3-Emulator-*' \) -type f -exec mv {} dist/ \;
-          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --title "XDJ-RX3 Emulator ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
+          tag="v$(cat VERSION)"; if [[ $GITHUB_REF == refs/tags/* ]]; then [[ $GITHUB_REF_NAME == "$tag" ]]; fi
+          (cd dist && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null) == true ]]; then gh release delete "$tag" --yes; fi
+          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "XDJ-RX3 Emulator ${tag#v}" --notes-file docs/release-notes.md
         env: { GH_TOKEN: "${{ github.token }}" }
