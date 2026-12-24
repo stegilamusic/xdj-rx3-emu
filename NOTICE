@@ -10,6 +10,10 @@ This is an independent project for interoperability and study. It is not affilia
 or anyone else named here. Pioneer DJ, rekordbox, XDJ and CDJ are trademarks of their owners, as are Serato, ASIO (Steinberg Media
 Technologies GmbH), Windows, macOS and Linux. The names on the drawn console are there because they are on the real one.
 
+PICTURES IN docs/
+They show the emulator at work. The screens inside them are drawn by the console's firmware and belong to its owners; the music, the names of
+tracks and artists, and the covers were made for this project.
+
 THIRD-PARTY CODE IN THIS REPOSITORY
   shims/third_party/nanocodium/    from nanocodium/xdj-rx3-emu, Copyright (c) 2026 Nano Node, MIT License (LICENSE in that folder), with
                                    changes. The method of the stand-ins in engine/provision.py comes from the same project.

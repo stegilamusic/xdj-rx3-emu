@@ -1,0 +1,32 @@
+name: Something does not work
+description: The emulator does not install, start, sound or behave as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not post the firmware, its key, files taken out of it, or links to them.
+  - type: textarea
+    id: what
+    attributes: { label: What happens, description: "What you did, what you expected and what you saw instead. A screenshot helps." }
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes: { label: System, options: [Windows 11, Windows 10, Ubuntu / Debian / Mint, Fedora / openSUSE, Another Linux, macOS on Apple silicon, macOS on Intel] }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version of the emulator, placeholder: 1.0.0 }
+    validations: { required: true }
+  - type: input
+    id: sound
+    attributes: { label: Sound card and browser, description: "If the problem is about sound or the picture", placeholder: "For example: Focusrite Scarlett 2i2 with ASIO, Edge 142" }
+  - type: textarea
+    id: log
+    attributes: { label: Firmware log, description: "From the toolbar. Read it first: it can contain the names of your tracks and folders.", render: text }
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no firmware, key or private information in this report
+          required: true
