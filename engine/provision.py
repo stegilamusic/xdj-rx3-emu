@@ -290,6 +290,8 @@ def dress(root, data, lib):
     os.replace(os.path.join(root, "root/pdj/rbp-pi.new"), os.path.join(root, "root/pdj/rbp-pi"))
     if not os.path.exists(os.path.join(root, "opt/rx3-boot/boot.json")):
         run("boot-screen.py", os.path.join(data, "uImage"), os.path.join(root, "opt/rx3-boot"))      # without it the console starts all the same
+    if not os.path.exists(os.path.join(root, "opt/rx3-boot/logos.js")):                              # and without these the names are written
+        run("logos.py", *(os.path.join(root, p) for p in ("opt/rx3-boot/logo.565", "root/gui/pset/imagedata/imagedata.dat", "opt/rx3-boot/logos.js")))
 
 
 def installed(data):

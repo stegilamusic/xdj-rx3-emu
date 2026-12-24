@@ -327,10 +327,10 @@ function tag(p, x, y, txt, filled = true, size = 6.6, cls = "") {
   box(p, x, y, w, h, 2.4, filled ? { fill: C.tag } : { fill: "none", stroke: C.text, "stroke-width": .8 });
   T(p, x, y + .3, txt, size, "middle", { fill: filled ? "#0b0b0d" : C.text, "font-weight": 700 });
 }
-// a brand's name, w wide, with the outlines of logos.js if there is such a file; here it is written
-function logo(p, name, x, y, w, fill, or, o = {}) {
-  const l = window.LOGOS?.[name]; if (!l) return or && T(p, x, y, or, w / or.length * 1.75, "middle", { fill, "font-weight": 700 });
-  const k = w / l[0]; return S("path", { d: l[2], fill, transform: `translate(${x - w / 2} ${y - l[1] * k / 2}) scale(${k})`, ...o }, p);
+// a brand's name, w wide and h high, with the outlines that engine/logos.py finds in the firmware; without them it is written
+function logo(p, name, x, y, w, fill, or, h, o = {}) {
+  const l = window.LOGOS?.[name]; if (!l) return or && T(p, x, y, or, Math.min(w / or.length * 1.75, h ? h * 1.25 : 99), "middle", { fill, "font-weight": 700 });
+  const k = w / l[0], v = h ? h / l[1] : k; return S("path", { d: l[2], fill, transform: `translate(${x - w / 2} ${y - l[1] * v / 2}) scale(${k} ${v})`, ...o }, p);
 }
 // section title with lines on its sides: ── MIC ──
 function heading(p, x, y, txt, x0, x1, size = 8.6) {
@@ -877,7 +877,7 @@ for (const [i, x] of [[1, 439], [2, 506]]) { T(svg, x, 396, "MIC " + i, 7);
   knob({ x, y: 423, type: "dark", def: 0, name: `MIC ${i} LEVEL`, note: "on the console it acts before the firmware: there is no microphone here", ends: ["–∞", "0"], onSet() {} }); }
 
 // ================================================================ fascia USB e MASTER REC
-logo(svg, "rekordbox", 1354, 390.5, 100, C.white, "rekordbox"); logo(svg, "serato", 1354, 417, 59, C.white, "serato");
+logo(svg, "rekordbox", 1354, 390.5, 100, C.white, "rekordbox"); logo(svg, "serato", 1354, 416, 59, C.white, "serato", 14);
 T(svg, 1354, 443, "MP3 ⁄ AAC ⁄ WAV ⁄ AIFF ⁄ FLAC", 8, "middle", { "font-style": "italic", "font-weight": 700, textLength: 97, lengthAdjust: "spacingAndGlyphs" });
 const usbSlots = {}, usbState = {}, usbLed = {}, usbStops = {};
 // USB STOP, as on the real console: while it is held the firmware closes the drive, the lamp blinks and then goes off. Then the
@@ -893,8 +893,13 @@ function usbStop(slot, g) {
   const up = () => setTimeout(() => { if (!down() && usbLed[slot] !== 2) s.armed = false; }, 400);
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, up);
 }
+function usbSign(x, y) {                                 // a stem with a dot and an arrow, two branches with a dot and a square
+  const g = S("g", { transform: `translate(${x} ${y})`, fill: C.text }, svg);
+  P(g, "M-5,0 H5 M-3.4,0 C-1.8,0 -1.9,-2.3 -.3,-2.3 H1.6 M-1.2,0 C.4,0 .3,2.3 1.9,2.3 H3", { stroke: C.text, "stroke-width": .85 });
+  S("path", { d: "M-6.8,0 a1.35,1.35 0 1,0 2.7,0 a1.35,1.35 0 1,0 -2.7,0 M4.3,-1.5 L6.8,0 L4.3,1.5 Z M1,-2.3 a.95,.95 0 1,0 1.9,0 a.95,.95 0 1,0 -1.9,0 M2.6,1.45 h1.7 v1.7 h-1.7 Z" }, g);
+}
 function usbSlot(x, slot) {
-  T(svg, x + 7.5, 358, "USB " + slot, 8); logo(svg, "usb", x - 14.5, 358, 13.6, C.text); T(svg, x - 8, 367.4, "5V", 6.2, "end"); T(svg, x + 9, 367.4, "1A", 6.2, "start");
+  T(svg, x + 7.5, 358, "USB " + slot, 8); usbSign(x - 14.5, 358); T(svg, x - 8, 367.4, "5V", 6.2, "end"); T(svg, x + 9, 367.4, "1A", 6.2, "start");
   L(svg, x - 6, 366, x + 6, 366, .9, C.text); L(svg, x - 6, 368.6, x + 6, 368.6, .9, C.text, { "stroke-dasharray": "2.8 1.8" });
   // the port of the photo: a light frame, a door with the hollow for the finger. The drive goes in upright: from above its end is seen
   const g = S("g", { class: "ctl port", role: "button", tabindex: 0 }, svg), title = S("title", {}, g), y = 395.8;
@@ -921,7 +926,8 @@ T(svg, 1648, 441, "TRACK MARK", 7.8); roundKey({ x: 1648, y: 460, R: 9.6, face: 
 S("path", { d: "M1172,212 L1257,227 Q1266,229 1266,238 V460 Q1266,472 1254,475 L1172,489 Z", fill: "url(#g-hous)", stroke: "#4c4c54", "stroke-width": 1.2 }, svg);
 S("path", { d: "M616,140 Q616,131 625,131 H1167 Q1176,131 1176,140 V529 H616 Z", fill: "url(#g-hous)", stroke: "#5a5a62", "stroke-width": 1.4 }, svg);
 L(svg, 618, 154, 1174, 154, 1, "#34343a");
-logo(S("g", { transform: "rotate(180 896 143)" }, svg), "pioneer", 896, 143, 80, "#c4c4cc", "Pioneer DJ");
+// on the edge that leans back: read from the other side, and foreshortened when seen from above
+logo(S("g", { transform: "rotate(180 896 143.2)" }, svg), "pioneer", 896, 143.2, 270, "#cfcfd4", "Pioneer DJ", 12.9);
 [["SOURCE", 0x201, 34], ["BROWSE", 0x202, 35], ["TAG LIST", 0x203, 36], ["PLAYLIST", 0x204, 37], ["SEARCH", 0x205, 38], ["MENU", 0x206, 39]].forEach(([t, key, id], i) => {
   const mid = i > 0 && i < 5; rectKey({ x: 694 + i * 80.8, y: 175, w: 68, h: 19, legend: t, size: 7.2, legendCol: mid ? "#3c6fe0" : C.text, keys: [[key, 0]], name: t === "MENU" ? "MENU (a lungo: UTILITY)" : t,
     lamp: { id, color: mid ? "#5b9bff" : "#ffffff", mode: "frame" } }); });

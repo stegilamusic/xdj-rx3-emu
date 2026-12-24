@@ -3,9 +3,11 @@ import io, json, os, shutil, struct, subprocess, sys, tarfile, tempfile, threadi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "engine"), os.path.join(ROOT, "bridge")]
+import logos                                                        # noqa: E402
 import provision                                                    # noqa: E402
 import setup_server                                                 # noqa: E402
 from server import make_server                                      # noqa: E402
+from PIL import Image, ImageDraw                                    # noqa: E402
 
 KEY = b"0123456789abcdefghijklmnopqrstuvwxyz\n"
 TOOLS = [shutil.which(t) or shutil.which(t, path="/usr/sbin:/sbin") for t in ("genisoimage", "mkfs.cramfs")]
@@ -137,6 +139,29 @@ class Update(unittest.TestCase):
             threading.Event().wait(.1)
         self.assertEqual(status["error"]["code"], "version")          # it got as far as looking at the player
         srv.shutdown()
+
+
+class Brands(unittest.TestCase):
+    def test_a_small_ring_is_traced_with_its_hole(self):
+        """The marks of the console are traced from pictures: here one made up, with soft edges like those."""
+        big = Image.new("L", (640, 320))
+        d = ImageDraw.Draw(big)
+        d.ellipse((40, 40, 279, 279), fill=255)
+        d.ellipse((100, 100, 219, 219), fill=0)
+        d.rectangle((360, 40, 599, 279), fill=255)
+        width, height, path = logos.mark(big.resize((80, 40), Image.BOX), 6)
+        self.assertEqual((round(width / height, 1), path.count("M")), (2.3, 3))
+
+        def area(line):
+            p = [tuple(map(float, q.split())) for q in line.strip("Z").split("L")]
+            return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1])) / 2
+        areas = sorted((area(c) / (100 / 30) ** 2 for c in path.split("M")[1:]), key=abs)          # 30 pixels high, drawn 100
+        for value, true in zip(areas, (177, 707, 900)):
+            self.assertLess(abs(abs(value) - true) / true, .03)
+        self.assertEqual([v > 0 for v in areas].count(areas[0] > 0), 1)                            # only the hole turns the other way
+
+    def test_an_empty_picture_is_refused(self):
+        self.assertRaises(ValueError, logos.mark, Image.new("L", (50, 20), 30), 4)
 
 
 class Pages(unittest.TestCase):

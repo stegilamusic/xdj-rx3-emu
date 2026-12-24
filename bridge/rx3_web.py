@@ -2086,8 +2086,9 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
             elif path == "/api/drives":
                 self._json(usb.drives())
             elif path in ASSETS:
-                file = os.path.join(HERE, ASSETS[path][0])
-                if not os.path.exists(file):           # logos.js is not part of the project (trademarks): the page writes the names instead
+                # the brands are not part of the project: engine/logos.py finds them in the firmware. Without them the page writes the names
+                file = os.path.join(player.chroot, "opt/rx3-boot/logos.js") if path == "/logos.js" else os.path.join(HERE, ASSETS[path][0])
+                if not os.path.exists(file):
                     file = os.devnull
                 with open(file, "rb") as f:
                     self._send(200, f.read(), ASSETS[path][1])
