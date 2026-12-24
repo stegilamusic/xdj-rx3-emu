@@ -25,13 +25,11 @@ and the whole console is drawn around them, so you can play it: load two tracks,
 
 ## What works
 
-| | |
-|---|---|
-| **Decks and mixer** | Both decks, EQ, faders, Beat FX, Sound Color FX, pads, loops, slip and sync. The jog wheels turn and show the cover art. |
-| **USB drives** | Drives prepared with rekordbox, straight from the computer. Hot cues, memory cues, history, settings and recordings are written back, and a copy of every file is kept before it is changed. |
-| **Screen** | 60 frames per second, with touch. Double click or press `Z` to enlarge it. |
-| **Sound** | On Windows through ASIO or WASAPI, with a delay of about 10 ms. On Linux and macOS through the emulator's window. |
-| **Power** | The console switches off and on, and starts with its own boot screen. |
+- **Decks and mixer**: Both decks, EQ, faders, Beat FX, Sound Color FX, pads, loops, slip and sync. The jog wheels turn and show the cover art.
+- **USB drives**: Drives prepared with rekordbox, straight from the computer. Hot cues, memory cues, history, settings and recordings are written back, and a copy of every file is kept before it is changed.
+- **Screen**: 60 frames per second, with touch. Double click or press `Z` to enlarge it.
+- **Sound**: On Windows through ASIO or WASAPI, with a delay of about 10 ms. On Linux and macOS through the emulator's window.
+- **Power**: The console switches off and on, and starts with its own boot screen.
 
 Not there: Serato, PRO DJ LINK, microphones and inputs, MIDI controllers, and a separate output for the headphones (you choose whether to hear the
 master or the cue).
@@ -43,7 +41,7 @@ master or the cue).
 <td width="33%"><img src="docs/screen-source.webp" alt="The choice of the source, with the USB drive"></td>
 </tr>
 <tr>
-<td align="center">Three-band waveforms and hot cues</td>
+<td align="center">Waveforms and hot cues</td>
 <td align="center">Tracks, with previews and covers</td>
 <td align="center">Choosing the drive</td>
 </tr>
@@ -79,7 +77,7 @@ They are read on your computer and never leave it. A few seconds later the conso
 
 ## Using it
 
-<p align="center"><img src="docs/console-playing.webp" width="100%" alt="The emulator's window: menus and tools at the top, the console below"></p>
+<p align="center"><img src="docs/window.webp" width="100%" alt="The emulator's window: menus and tools at the top, the console, and on the right the list of the controls"></p>
 
 - **Insert a drive**: click a USB port of the console and choose one of the computer's drives, or the folder `USB1` or `USB2` in *Documents/XDJ-RX3 Emulator*.
 - **Eject it**: hold **USB STOP**, as on the real one.
@@ -92,7 +90,7 @@ The firmware's player is an ARM Linux program. The *engine*, a small Ubuntu, run
 it stand-ins for the devices a computer does not have. A bridge carries screen, sound and lamps to the page, and your controls back.
 
 ```mermaid
-flowchart LR
+flowchart TB
   usb[("USB drives")] <--> bridge
   subgraph engine["Engine: a small Ubuntu"]
     player["The firmware's player,<br>under QEMU"] <--> bridge["Bridge"]

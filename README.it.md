@@ -25,13 +25,11 @@ intorno c'è tutta la console disegnata, da suonare: si caricano due brani, si m
 
 ## Cosa funziona
 
-| | |
-|---|---|
-| **Deck e mixer** | I due deck, equalizzatori, fader, Beat FX, Sound Color FX, pad, loop, slip e sync. I jog girano e mostrano le copertine. |
-| **Chiavette USB** | Quelle preparate con rekordbox, direttamente dal computer. Hot cue, memory cue, cronologia, impostazioni e registrazioni vengono riscritti sulla chiavetta, e di ogni file si tiene una copia prima di cambiarlo. |
-| **Schermo** | 60 fotogrammi al secondo, con il tocco. Doppio clic o `Z` per ingrandirlo. |
-| **Suono** | Su Windows con ASIO o WASAPI, con un ritardo di circa 10 ms. Su Linux e macOS dalla finestra dell'emulatore. |
-| **Accensione** | La console si spegne e si accende, e parte con la sua schermata di avvio. |
+- **Deck e mixer**: I due deck, equalizzatori, fader, Beat FX, Sound Color FX, pad, loop, slip e sync. I jog girano e mostrano le copertine.
+- **Chiavette USB**: Quelle preparate con rekordbox, direttamente dal computer. Hot cue, memory cue, cronologia, impostazioni e registrazioni vengono riscritti sulla chiavetta, e di ogni file si tiene una copia prima di cambiarlo.
+- **Schermo**: 60 fotogrammi al secondo, con il tocco. Doppio clic o `Z` per ingrandirlo.
+- **Suono**: Su Windows con ASIO o WASAPI, con un ritardo di circa 10 ms. Su Linux e macOS dalla finestra dell'emulatore.
+- **Accensione**: La console si spegne e si accende, e parte con la sua schermata di avvio.
 
 Non ci sono: Serato, PRO DJ LINK, microfoni e ingressi, controller MIDI, e un'uscita separata per le cuffie (si sceglie se ascoltare il master o il cue).
 
@@ -42,7 +40,7 @@ Non ci sono: Serato, PRO DJ LINK, microfoni e ingressi, controller MIDI, e un'us
 <td width="33%"><img src="docs/screen-source.webp" alt="La scelta della sorgente, con la chiavetta USB"></td>
 </tr>
 <tr>
-<td align="center">Forme d'onda a tre bande e hot cue</td>
+<td align="center">Forme d'onda e hot cue</td>
 <td align="center">I brani, con anteprime e copertine</td>
 <td align="center">La scelta della chiavetta</td>
 </tr>
@@ -78,7 +76,7 @@ Vengono letti sul tuo computer e non ne escono. Pochi secondi dopo la console si
 
 ## Uso
 
-<p align="center"><img src="docs/console-playing.webp" width="100%" alt="La finestra dell'emulatore: menu e strumenti in alto, sotto la console"></p>
+<p align="center"><img src="docs/window.it.webp" width="100%" alt="La finestra dell'emulatore: menu e strumenti in alto, la console, e a destra l'elenco dei comandi"></p>
 
 - **Inserire una chiavetta**: clic su una porta USB della console, poi si sceglie una delle chiavette del computer o la cartella `USB1` o `USB2` in *Documenti/XDJ-RX3 Emulator*.
 - **Espellerla**: si tiene premuto **USB STOP**, come su quella vera.
@@ -91,7 +89,7 @@ Il lettore del firmware è un programma Linux per ARM. Il *motore*, un piccolo U
 aggiornamento, e gli dà dei sostituti per i dispositivi che un computer non ha. Un ponte porta schermo, suono e luci alla pagina, e i comandi indietro.
 
 ```mermaid
-flowchart LR
+flowchart TB
   usb[("Chiavette USB")] <--> bridge
   subgraph engine["Motore: un piccolo Ubuntu"]
     player["Il lettore del firmware,<br>sotto QEMU"] <--> bridge["Ponte"]
