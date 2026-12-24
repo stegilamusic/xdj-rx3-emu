@@ -278,13 +278,27 @@ class Saving(unittest.TestCase):
         put(s.dst, RECORDING, wav(size))
         s.keep()
         time.sleep(1.1)
-        copying = threading.Thread(target=s.keep)
-        copying.start()
-        time.sleep(0.1)
-        t = time.time()
-        s.reset()
-        self.assertLess(time.time() - t, 1.5)
-        copying.join()
+        # a drive that writes 50 MB per second: whatever is still in memory is waited for in fsync, which cannot be interrupted
+        real, synced = os.fsync, {}
+
+        def slow(fd):
+            real(fd)
+            now = os.fstat(fd).st_size
+            time.sleep(max(0, now - synced.get(fd, 0)) / 50e6)
+            synced[fd] = now
+        os.fsync = slow
+        try:
+            copying = threading.Thread(target=s.keep)
+            copying.start()
+            time.sleep(0.3)
+            t = time.time()
+            s.reset()
+            waited = time.time() - t
+            copying.join()
+        finally:
+            os.fsync = real
+        self.assertLess(waited, 1.5)
+        self.assertFalse(os.path.exists(os.path.join(src, RECORDING)), "it was still being copied")
         s.insert("pc:X")
         s.eject()
         self.assertEqual(os.path.getsize(os.path.join(src, RECORDING)), size, "finished when it is ejected")

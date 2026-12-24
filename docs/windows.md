@@ -4,6 +4,7 @@ Windows 10 version 2004 or later, or Windows 11, on a 64-bit Intel or AMD comput
 
 **SmartScreen.** The installer is not signed. If Windows shows “Windows protected your PC”, choose *More info*, then *Run anyway*. Check the file against
 `SHA256SUMS.txt` in the release first.
+An antivirus may also hold a program it has never seen for a minute or two, or say that access is denied: wait for it to finish, then open the file again.
 
 **WSL.** The engine runs on Windows Subsystem for Linux, version 2, in a distribution of its own called `xdj-rx3-emulator`. Your other distributions are
 not touched. If WSL is missing, the emulator offers to install it: Windows asks for permission, then the computer must be restarted. By hand, from a

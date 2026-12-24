@@ -855,7 +855,7 @@ class UsbSave:
     `book` says which files have already arrived: {path: {"fw": [size, date] in the layer, "pc": on the drive, "mine": made by us}}.
     A file that the firmware deletes is not deleted from the drive, unless the firmware made it during this insertion."""
 
-    QUIET, TMP, BIG, KEEP = 1.0, ".rx3-tmp", 32 << 20, 10
+    QUIET, TMP, BIG, STEP, KEEP = 1.0, ".rx3-tmp", 32 << 20, 8 << 20, 10
 
     def __init__(self, layer, target, copies, sign, only=None):
         self.top, self.note = os.path.join(layer, "written"), os.path.join(layer, "saved.json")
@@ -987,6 +987,9 @@ class UsbSave:
                         if stop():
                             raise InterruptedError
                         b.write(d)
+                        if not b.tell() % self.STEP:         # a little at a time: otherwise it stays in memory, and the last fsync cannot be interrupted
+                            b.flush()
+                            os.fsync(b.fileno())
                     b.flush()
                     os.fsync(b.fileno())
                     os.posix_fadvise(b.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)       # read back from the drive, not from memory
