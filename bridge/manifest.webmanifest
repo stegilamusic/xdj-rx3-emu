@@ -1,0 +1,2 @@
+{ "name": "XDJ-RX3 Emulator", "short_name": "XDJ-RX3", "start_url": "/", "display": "fullscreen", "background_color": "#0a0b0d", "theme_color": "#111216",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

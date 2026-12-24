@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=XDJ-RX3 Emulator
+Comment=Runs the original firmware of the XDJ-RX3 console
+Comment[it]=Fa girare il firmware originale della console XDJ-RX3
+Exec=xdj-rx3-emulator
+Icon=xdj-rx3-emulator
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=xdj-rx3-emulator

@@ -1,0 +1,23 @@
+XDJ-RX3 Emulator
+Copyright (c) 2026 stegilamusic and the XDJ-RX3 Emulator contributors. MIT License (see LICENSE).
+
+NO FIRMWARE, NO KEY
+This project does not contain, download or tell where to find the console's firmware or the key that opens it. The person using the
+emulator supplies both, and is responsible for having the right to use them. They are read on that person's computer and stay there.
+
+NOT AFFILIATED
+This is an independent project for interoperability and study. It is not affiliated with, sponsored or endorsed by AlphaTheta Corporation
+or anyone else named here. Pioneer DJ, rekordbox, XDJ and CDJ are trademarks of their owners, as are Serato, ASIO (Steinberg Media
+Technologies GmbH), Windows, macOS and Linux. The names on the drawn console are there because they are on the real one.
+
+THIRD-PARTY CODE IN THIS REPOSITORY
+  shims/third_party/nanocodium/    from nanocodium/xdj-rx3-emu, Copyright (c) 2026 Nano Node, MIT License (LICENSE in that folder), with
+                                   changes. The method of the stand-ins in engine/provision.py comes from the same project.
+
+THIRD-PARTY SOFTWARE IN THE INSTALLERS
+  Ubuntu 24.04 packages (Python, Pillow, cryptography, bindfs, GNU userland and others), each under its own licence, in the engine's
+      /usr/share/doc/<package>/copyright. The list with versions is /usr/share/doc/packages.txt; the sources are at
+      https://packages.ubuntu.com and https://launchpad.net/ubuntu.
+  QEMU (qemu-arm-static, Ubuntu package qemu-user-static), GNU GPL version 2: https://launchpad.net/ubuntu/+source/qemu
+  Linux kernel (macOS app only, Ubuntu package linux-image-*-generic), GNU GPL version 2: https://launchpad.net/ubuntu/+source/linux
+  Microsoft Edge WebView2 SDK (Windows only), licence in WebView2-LICENSE.txt in the program's folder.

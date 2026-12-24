@@ -1,0 +1,179 @@
+#!/usr/bin/python3
+"""xdj-rx3-emulator - the emulator on Linux: starts the engine, shows the console in a window of its own, saves and closes.
+
+  xdj-rx3-emulator                 opens the console
+  xdj-rx3-emulator --no-window     only the engine; the address is printed, Ctrl+C stops it
+
+The window is that of a Chromium-family browser, if there is one (Chromium, Chrome, Edge, Brave, Vivaldi): without tabs or address bar.
+Otherwise the console opens in the default browser, and the emulator stops a little after its tab is closed.
+Data in ~/.local/share/xdj-rx3-emulator; tracks and backups in Documents/XDJ-RX3 Emulator.
+"""
+import fcntl, json, locale, os, shutil, signal, socket, subprocess, sys, time, urllib.request
+
+LIB = os.environ.get("RX3_APP_LIB") or os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib/xdj-rx3-emulator")
+DATA = os.environ.get("RX3_APP_DATA") or os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "xdj-rx3-emulator")
+BROWSERS = ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "microsoft-edge-stable", "microsoft-edge", "brave-browser", "vivaldi-stable", "vivaldi")
+ITALIAN = (locale.getlocale()[0] or os.environ.get("LANG", "")).startswith("it")
+IT = {"The emulator could not start.": "L’emulatore non è partito.",
+      "This system does not let the emulator isolate its engine. See “Linux” in the instructions:": "Questo sistema non permette all’emulatore di isolare il suo motore. Vedi «Linux» nelle istruzioni:",
+      "Not everything reached the USB drive. What is missing is written the next time you insert it.": "Non tutto è arrivato sulla chiavetta. Quello che manca si salva la prossima volta che la inserisci."}
+HELP = "https://github.com/stegilamusic/xdj-rx3-emu/blob/main/docs/linux.md"
+
+
+def T(s):
+    return IT.get(s, s) if ITALIAN else s
+
+
+def complain(text, detail=""):
+    print(text + ("\n" + detail if detail else ""), file=sys.stderr)
+    for cmd in (["zenity", "--error", "--no-markup", "--title=XDJ-RX3 Emulator", "--width=460", "--text=" + text + "\n\n" + detail],
+                ["kdialog", "--title", "XDJ-RX3 Emulator", "--error", text + "\n\n" + detail],
+                ["notify-send", "XDJ-RX3 Emulator", text]):
+        if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and shutil.which(cmd[0]):
+            subprocess.run(cmd, stderr=subprocess.DEVNULL)
+            break
+
+
+def documents():
+    try:
+        d = subprocess.run(["xdg-user-dir", "DOCUMENTS"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        d = ""
+    return d if d and os.path.isdir(d) and d != os.path.expanduser("~") else os.path.expanduser("~/Documents")
+
+
+def free_port(first=4480):
+    for port in range(first, first + 20):
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                pass
+    return 0
+
+
+class Engine:
+    def __init__(self, port):
+        self.url, self.log = f"http://localhost:{port}", os.path.join(DATA, "start.log")
+        user = os.environ.get("RX3_APP_USER") or os.path.join(documents(), "XDJ-RX3 Emulator")
+        home = os.path.join(DATA, "engine")
+        for d in (home, user):
+            os.makedirs(d, exist_ok=True)
+        me = os.path.basename(os.path.expanduser("~"))
+        env = {"RX3_HOME": "/data", "RX3_USER": "/user", "RX3_PORT": str(port), "RX3_UTC_MINUTES": str(-(time.altzone if time.localtime().tm_isdst else time.timezone) // 60),
+               "RX3_VOLUMES": ":".join(f"/host/{d}" for d in (f"media/{me}", f"run/media/{me}", "media", "mnt")), "TERM": "dumb"}
+        with open(self.log, "wb") as log:
+            self.proc = subprocess.Popen([os.path.join(LIB, "rx3-ns"), os.path.join(LIB, "engine"), home, user, "/opt/rx3/engine/run.sh"],
+                                         env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def ask(self, path, post=False):
+        try:
+            req = urllib.request.Request(self.url.replace("localhost", "127.0.0.1") + path, data=b"{}" if post else None, headers={"Content-Type": "application/json"})
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=4) as r:
+                return json.load(r)
+        except (OSError, ValueError):
+            return None
+
+    def wait(self):
+        end = time.monotonic() + 60
+        while time.monotonic() < end:
+            if self.proc.poll() is not None:
+                return False
+            if self.ask("/api/status") is not None:
+                return True
+            time.sleep(0.15)
+        return False
+
+    def tail(self, n=8):
+        with open(self.log, errors="replace") as f:
+            return "\n".join(f.read().splitlines()[-n:])
+
+    def stop(self):
+        """Everything is ejected, which is when the last changes are written; then the engine is stopped. Returns what could not be saved."""
+        failed, status = "", self.ask("/api/status")
+        if status and not status.get("setup"):
+            self.ask("/api/shutdown", post=True)
+            end = time.monotonic() + 185
+            while time.monotonic() < end and (status := self.ask("/api/status")) and status["leaving"] != "done":
+                time.sleep(0.2)
+            failed = "\n".join(f"USB {u['slot']}: {u['state'][7:]}" for u in (status or {}).get("usb", []) if u["state"].startswith("error: "))
+        self.proc.terminate()
+        try:
+            self.proc.wait(15)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        return failed
+
+
+def window(engine):
+    """Returns when the console has been closed."""
+    browser = os.environ.get("RX3_APP_BROWSER") or next((b for b in map(shutil.which, BROWSERS) if b), None)
+    if browser:
+        profile = os.path.join(DATA, "page")
+        args = [browser, "--app=" + engine.url + "/", "--user-data-dir=" + profile, "--class=xdj-rx3-emulator", "--start-fullscreen", "--no-first-run", "--no-default-browser-check",
+                "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"]
+        page = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        since = time.monotonic()
+        while page.poll() is None and engine.proc.poll() is None:
+            time.sleep(0.3)
+        if time.monotonic() - since > 5 or page.returncode is None:
+            return
+        # a browser in a sandbox (snap, flatpak) hands the window over and ends at once: then look at the pages, as below
+    else:
+        subprocess.run(["xdg-open", engine.url + "/"], stderr=subprocess.DEVNULL)
+    empty = None
+    while engine.proc.poll() is None:
+        status = engine.ask("/api/status") or {}
+        if status.get("setup") or status.get("pages"):
+            empty = None
+        elif empty is None:
+            empty = time.monotonic()
+        elif time.monotonic() - empty > 20:
+            return
+        time.sleep(1)
+
+
+def main():
+    os.makedirs(DATA, exist_ok=True)
+    lock = open(os.path.join(DATA, "lock"), "a+")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:                                    # already open: show it again
+        lock.seek(0)
+        url = lock.read().strip()
+        if url:
+            subprocess.run(["xdg-open", url], stderr=subprocess.DEVNULL)
+        return 0
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+    engine = Engine(free_port())
+    failed = ""
+    try:
+        if not engine.wait():
+            if engine.proc.poll() == 3:
+                complain(T("This system does not let the emulator isolate its engine. See “Linux” in the instructions:"), HELP + "\n\n" + engine.tail(2))
+            else:
+                complain(T("The emulator could not start."), engine.tail())
+            return 1
+        lock.truncate(0)
+        lock.write(engine.url + "/")
+        lock.flush()
+        if "--no-window" in sys.argv[1:]:
+            print(engine.url, flush=True)
+            engine.proc.wait()
+        else:
+            window(engine)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        lock.truncate(0)
+        failed = engine.stop()
+    if failed:
+        complain(T("Not everything reached the USB drive. What is missing is written the next time you insert it."), failed)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

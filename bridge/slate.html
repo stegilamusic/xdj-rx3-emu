@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>XDJ-RX3</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<!--
+  Console dell'XDJ-RX3 disegnata su una base fissa di 1920x1080, dentro la finestra dell'app.
+  Posizioni, proporzioni e scritte sono quelle dell'apparecchio vero, viste dall'alto: le coordinate del disegno
+  sono quelle della foto ufficiale (1792 px di larghezza), ingrandite di 1,02. Lo stile viene dagli slate di
+  cdj3k-emu (github.com/NTSR-Division/cdj3k-emu, codice originale MIT/Apache-2.0).
+  Disegno vettoriale nostro; i marchi stampati sulla console stanno a parte, in logos.js.
+  Intorno: menu e barra come quelli di rekordbox (passano dietro lo schermo della console), i pannelli.
+-->
+<style>
+  :root { color-scheme: dark; scrollbar-color: #505050 transparent; --desk: #2a2a2a; --desk-2: #1a1a1a; --bar: #171717; --panel: #161616; --raise: #282828; --box: #323232; --line: #3a3a3a; --text: #f0f0f0;
+    --soft: #a6a6a6; --off: #5c5c5c; --blue: #1473eb; --amber: #ffb02a; --red: #e01414; --green: #3ecb72; --r1: 21px; --r2: 29px; --bar-h: calc(var(--r1) + var(--r2)); --ib: 24px;
+    --ui: Arial, Helvetica, sans-serif; }
+  @media (min-height: 1000px) { :root { --r1: 23px; --r2: 34px; --ib: 28px; } }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, var(--desk), var(--desk-2)); color: var(--text); }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 1;
+    font-family: Arial, Helvetica, sans-serif; }
+  #slate { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; display: block;
+    touch-action: none; user-select: none; -webkit-user-select: none; }
+  #slate text { font-family: Arial, Helvetica, sans-serif; pointer-events: none; }
+  #slate .ctl { cursor: pointer; }
+  #slate .ctl.down .face { filter: brightness(1.7); }
+  /* pulsante di accensione, dietro la console: rientra quando e' accesa, sporge di piu' da spenta */
+  #pwr { outline: none; } #pwr .key { transform: translateY(-3px); transition: transform .09s; } #pwr[aria-checked=true] .key { transform: none; } #pwr.down .key { transform: translateY(2.5px); }
+  #pwr:hover .face { filter: brightness(1.35); } :is(#pwr, .port):focus-visible .rim { stroke: var(--blue); }
+  /* porte USB: lo sportellino, e la chiavetta vista dall'alto quando c'e' */
+  .port { outline: none; } .port:hover .face { filter: brightness(1.35); } .port.in .flap { display: none; }
+  .port .stick { transform-box: fill-box; transform-origin: center; transition: transform .16s ease-out, opacity .12s; } .port:not(.in) .stick { opacity: 0; transform: translateY(-9px) scale(1.35); pointer-events: none; }
+
+  /* parti che si muovono da sole: ognuna e' un livello a parte, cosi' girando non si ridisegna il resto */
+  .spin { position: absolute; pointer-events: none; }
+  .live .spin { will-change: transform; }
+  .dark .jd > :not(:first-child), .dark .jm { visibility: hidden; }
+  #lcd { position: absolute; z-index: 2; background: #000; cursor: crosshair; touch-action: none; }
+  #lcd.big { z-index: 6; outline: 1px solid var(--line); box-shadow: 0 24px 80px #000; }
+  #backdrop { position: absolute; inset: -2000px; z-index: 5; background: rgba(0,0,0,.78); cursor: zoom-out; display: none; }
+  #lcdmsg { position: absolute; z-index: 3; transform: translate(-50%,-50%); color: var(--soft); font: 15px var(--ui); pointer-events: none; }
+  #touchdot { position: absolute; z-index: 7; width: 18px; height: 18px; margin: -12px 0 0 -12px; border: 3px solid #3fb6ff;
+    border-radius: 50%; pointer-events: none; display: none; }
+  #say { position: absolute; z-index: 8; transform: translate(-50%,-100%); padding: 4px 10px; border-radius: 5px; background: #f2f2f2;
+    color: #101014; font: 600 13px var(--ui); white-space: nowrap; pointer-events: none; display: none; }
+
+  /* ---- finestra dell'app, come rekordbox: menu di testo su nero, sotto la riga degli strumenti */
+  #bar, .side, #toasts, dialog, #drives, .menu { font: 13px/1.4 var(--ui); } #bar, #strip, .menu, #drives { user-select: none; -webkit-user-select: none; }
+  #strip { position: fixed; inset: 0 0 auto; height: var(--bar-h); background: linear-gradient(#000 var(--r1), var(--bar) var(--r1)); box-shadow: 0 1px 0 #000, 0 2px 0 #383838; }
+  #bar { position: fixed; inset: 0 0 auto; height: var(--bar-h); z-index: 10; display: flex; justify-content: space-between; pointer-events: none; }
+  .bar-side { flex: none; display: grid; grid-template-rows: var(--r1) var(--r2); pointer-events: auto; white-space: nowrap; box-sizing: border-box; padding: 0 12px; }
+  #bar-l { padding-left: 6px; } #bar-r { justify-items: end; }
+  .row { display: flex; align-items: center; }
+  .mb { height: var(--r1); padding: 0 10px; border: 0; background: none; color: var(--text); font: 13px/var(--r1) var(--ui); cursor: default; }
+  .mb:hover, .mb[aria-expanded=true] { background: var(--box); }
+  .menu { position: fixed; z-index: 30; top: var(--r1); min-width: 268px; box-sizing: border-box; padding: 5px 0; background: #1e1e1e; border: 1px solid #454545; box-shadow: 0 12px 34px rgba(0,0,0,.6); }
+  .menu button { display: flex; align-items: center; width: 100%; height: 27px; padding: 0 14px 0 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: default; }
+  .menu button i { flex: none; width: 30px; display: grid; place-items: center; } .menu button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .menu button kbd { margin-left: auto; padding: 0 0 0 26px; border: 0; color: var(--soft); font: inherit; }
+  .menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--blue); color: #fff; outline: 0; } .menu button:is(:hover, :focus-visible) kbd { color: #fff; }
+  .menu button:disabled { color: var(--off); }
+  .menu hr { height: 1px; margin: 5px 0; border: 0; background: #3c3c3c; }
+  /* riga degli strumenti: gruppi separati da un filo, tutto alla stessa altezza */
+  .tools { gap: 2px; } #bar-l .tools { padding-left: 10px; }
+  .sep { flex: none; width: 1px; height: 16px; margin: 0 9px; background: #3f3f3f; }
+  .name { font-weight: 700; font-size: 13px; }
+  .state { display: flex; align-items: center; min-width: 84px; margin-left: 12px; color: var(--soft); font-size: 12.5px; }
+  .state::before { content: ""; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--off); }
+  .state.ok::before { background: var(--green); } .state.warn::before { background: var(--amber); } .state.bad::before { background: var(--red); } .state:is(.warn, .bad) { color: #fff; }
+  .ib { flex: none; width: var(--ib); height: var(--ib); display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px; background: none; color: #dcdcdc; cursor: pointer; text-decoration: none; }
+  .ib:hover { background: #333; color: #fff; }
+  .ib:disabled { background: none; color: var(--off); cursor: default; }
+  .ib.on { background: var(--blue); color: #fff; } .ib.mute { color: var(--amber); }
+  .ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .side .ib { width: 28px; height: 28px; background: none; } .side .ib:hover { background: var(--box); }
+  :is(.ib, .btn, .tx, .path, .mb, .drive, #vol, input, .switch):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .meters { gap: 20px; color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .meters b { color: var(--text); font-weight: 400; } .meters .low b { color: var(--amber); }
+  #clock { min-width: 34px; color: var(--text); font-weight: 700; text-align: right; }
+  /* suono: che cosa si ascolta, quanto forte, quanto arriva, da dove esce */
+  .seg { display: flex; height: 24px; box-sizing: border-box; border: 1px solid #565656; border-radius: 3px; overflow: hidden; }
+  .tx { padding: 0 11px; border: 0; background: none; color: var(--soft); font: 12.5px var(--ui); cursor: pointer; } .tx + .tx { border-left: 1px solid #565656; }
+  .tx:hover { color: #fff; } .tx[aria-pressed=true] { background: #4a4a4a; color: #fff; }
+  .knob { display: flex; margin: 0 10px 0 6px; } #vol { width: 26px; height: 26px; cursor: ns-resize; touch-action: none; } #vol path { fill: none; stroke-width: 2.8; } #vol .a { stroke: var(--blue); } #vol .b { stroke: #444; } #vol .c { stroke: #fff; stroke-width: 2.4; }
+  /* livello del master: blu fino a 0 dB, poi ambra, rosso dove distorce */
+  .lev { width: 104px; margin-right: 14px; display: grid; gap: 3px; } .lev i { height: 4px; background: #333; } .lev i::before { content: ""; display: block; height: 4px; background: linear-gradient(90deg, var(--blue) 76%, var(--amber) 76% 95%, var(--red) 95%);
+    clip-path: inset(0 calc(100% - var(--l, 0) * 100%) 0 0); transition: clip-path .09s linear; }
+  .path { min-width: 82px; height: 24px; box-sizing: border-box; padding: 0 11px; border: 1px solid #565656; border-radius: 3px; background: none; color: #fff; font: 12.5px var(--ui); cursor: pointer; } .path:hover { background: #333; }
+  .path.off { color: var(--soft); }
+  #rec { display: none; align-items: center; margin-right: 14px; color: #fff; font-size: 12.5px; font-weight: 700; } #rec.on { display: flex; } #rec::before { content: ""; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--red); }
+  /* finestra stretta: prima se ne vanno livello e misure, poi il resto di cio' che si trova anche nei menu */
+  .tight :is(.lev, .meters > :not(#clock)) { display: none; } .tight .sep { margin: 0 5px; }
+  .tighter :is(.state, .path, #rec, #clock) { display: none; }
+
+  /* ogni comando della barra dice il suo nome */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 7px); right: 0; padding: 4px 8px; border: 1px solid #5a5a5a; background: var(--box);
+    color: #fff; font: 12.5px/1.4 var(--ui); white-space: nowrap; pointer-events: none; z-index: 20; }
+  .bar-side:first-child [data-tip]:hover::after { right: auto; left: 0; }
+
+  .btn { border: 1px solid #6c6c6c; border-radius: 3px; padding: 5px 14px; background: var(--box); color: var(--text); font: inherit; cursor: pointer; }
+  .btn:hover { background: #454545; border-color: #fff; }
+  .btn.main { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; } .btn.main:hover { background: #3a8cf4; }
+
+  /* ---- cosa inserire in una porta USB: si apre sotto la porta */
+  #drives { position: absolute; z-index: 9; top: 308px; width: 380px; transform: translateX(-50%); padding: 8px; border-radius: 3px; background: var(--panel); border: 1px solid #5a5a5a; box-shadow: 0 18px 50px rgba(0,0,0,.7); display: none; }
+  #drives::before { content: ""; position: absolute; left: 50%; top: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border: solid #5a5a5a; border-width: 1px 0 0 1px; transform: rotate(45deg); }
+  #drives.open { display: block; }
+  #drives h3 { margin: 6px 8px 8px; font-size: 14px; font-weight: 700; }
+  #drives p { margin: 8px; color: var(--soft); }
+  .drive { display: grid; grid-template-columns: 24px 1fr auto; column-gap: 12px; align-items: center; width: 100%; padding: 9px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .drive:hover:not(:disabled) { background: var(--box); }
+  .drive:disabled { opacity: .5; cursor: default; }
+  .drive svg { grid-row: 1 / 3; width: 22px; height: 22px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linejoin: round; }
+  .drive b { font-weight: 700; } .drive span { color: var(--soft); font-size: 12.5px; } .drive i { grid-row: 1 / 3; grid-column: 3; font-style: normal; color: var(--soft); font-size: 12.5px; }
+
+  /* ---- pannelli di lato: comandi, impostazioni, registro */
+  .side { position: fixed; z-index: 11; top: calc(var(--bar-h) + 1px); right: 0; bottom: 0; width: 420px; max-width: 100vw; box-sizing: border-box; display: none; flex-direction: column;
+    background: var(--panel); border-left: 1px solid var(--line); box-shadow: -18px 0 50px rgba(0,0,0,.4); }
+  .side.open { display: flex; }
+  .side header { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 10px 20px; }
+  .side h2 { margin: 0; font-size: 17px; font-weight: 700; }
+  .side .body { flex: 1; overflow: auto; padding: 0 20px 24px; }
+  .side h3 { margin: 22px 0 6px; font-size: 14px; font-weight: 700; }
+  .side p { margin: 0 0 10px; color: var(--soft); max-width: 60ch; }
+  .side p b { color: var(--text); font-weight: 700; }
+  #p-log { width: min(820px, 100vw); }
+  #log { flex: 1; margin: 0 20px 20px; padding: 12px; overflow: auto; background: #000; color: #c8c8c8; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; }
+  .side dl { display: grid; grid-template-columns: 146px 1fr; gap: 7px 14px; margin: 0; } .side dd { margin: 0; color: var(--soft); }
+  kbd { display: inline-block; min-width: 12px; padding: 1px 6px; border: 1px solid #5a5a5a; border-radius: 3px; text-align: center; font: 12px var(--ui); color: var(--text); }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .opt:first-of-type { border-top: 0; }
+  .opt div { flex: 1; } .opt span { display: block; color: var(--soft); font-size: 12.5px; }
+  .switch { appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: #505050; position: relative; cursor: pointer; }
+  .switch::before { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .12s; }
+  .switch:checked { background: var(--blue); } .switch:checked::before { transform: translateX(18px); }
+  .switch:disabled { opacity: .4; cursor: default; }
+  dialog { width: 380px; padding: 22px; border: 1px solid #5a5a5a; border-radius: 3px; background: var(--panel); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h2 { margin: 0 0 8px; font-size: 17px; font-weight: 700; } dialog p { margin: 0 0 20px; color: var(--soft); }
+  dialog form { display: flex; justify-content: flex-end; gap: 10px; }
+  #toasts { position: fixed; z-index: 12; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; }
+  .toast { display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 16px; border: 1px solid #fff; border-radius: 3px; background: var(--box); color: #fff; box-shadow: 0 10px 34px rgba(0,0,0,.5); }
+  .toast button { border: 0; border-radius: 3px; padding: 5px 11px; background: var(--blue); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .switch::before, #pwr .key, .port .stick { transition: none; } }
+  #lampdbg { position: absolute; left: 24px; top: 214px; display: none; z-index: 8; max-height: 840px; overflow: auto;
+    background: #0d0e10ee; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+    font: 11px/1.45 Consolas, monospace; color: #b9bcc3; }
+</style>
+</head>
+<body>
+<div id="strip"></div>
+<div id="stage" class="live">
+  <svg id="slate" viewBox="-44.2 127 1882.35 1058.82" aria-label="XDJ-RX3 console"></svg>
+  <div id="backdrop"></div>
+  <canvas id="lcd" width="1280" height="800" aria-label="Firmware screen"></canvas>
+  <div id="lcdmsg">Connecting to the emulator…</div>
+  <div id="touchdot"></div>
+  <div id="say" role="status"></div>
+  <div id="drives" role="dialog" aria-label="Drives to insert"></div>
+  <div id="lampdbg"></div>
+</div>
+
+<div id="bar">
+  <div class="bar-side" id="bar-l">
+    <div class="row" id="menus" role="menubar" aria-label="Menu"></div>
+    <div class="row tools">
+      <span class="name">XDJ-RX3</span><span class="state" id="state" role="status">Connecting…</span>
+      <span class="sep"></span>
+      <button class="ib" id="b-zoom" data-tip="Enlarge the screen (Z)" aria-label="Enlarge the screen"></button>
+      <button class="ib" id="b-full" data-tip="Full screen (F11)" aria-label="Full screen"></button>
+      <a class="ib" id="b-shot" href="/shot.png" download="xdj-rx3.png" data-tip="Save a picture of the screen" aria-label="Save a picture of the screen"></a>
+      <span class="sep"></span>
+      <button class="ib" id="b-help" data-panel="p-help" data-tip="Controls and SHIFT" aria-label="Controls and SHIFT"></button>
+      <button class="ib" id="b-log" data-panel="p-log" data-tip="Firmware log" aria-label="Firmware log"></button>
+      <span class="sep"></span>
+      <button class="ib" id="b-restart" data-tip="Restart the console" aria-label="Restart the console"></button>
+    </div>
+  </div>
+  <div class="bar-side" id="bar-r">
+    <div class="row meters">
+      <span id="m-fps" data-tip="Frames per second of the console’s screen"></span>
+      <span id="m-rtt" data-tip="Round trip of a command to the emulator"></span>
+      <span id="m-snd" data-tip="Sound delay, sound card included"></span>
+      <span id="clock"></span>
+    </div>
+    <div class="row tools">
+      <span id="rec" role="status" aria-label="The console is recording">REC</span>
+      <div class="seg" id="src" role="group" aria-label="Output to listen to"><button class="tx" data-src="master">Master</button><button class="tx" data-src="cue">Phones</button></div>
+      <span class="sep"></span>
+      <button class="ib" id="b-audio" aria-label="Sound"></button>
+      <span class="knob" data-tip="Listening volume: drag or scroll"><svg id="vol" viewBox="0 0 22 22" role="slider" tabindex="0" aria-label="Listening volume" aria-valuemin="0" aria-valuemax="100"><path class="b"/><path class="a"/><path class="c"/></svg></span>
+      <div class="lev" id="lev" aria-hidden="true"><i></i><i></i></div>
+      <button class="path" id="b-path" data-tip="Where the sound goes: open the settings"></button>
+      <span class="sep"></span>
+      <button class="ib" id="b-set" data-panel="p-set" data-tip="Settings" aria-label="Settings"></button>
+    </div>
+  </div>
+</div>
+
+<aside class="side" id="p-help"><header><h2>Controls</h2></header><div class="body">
+  <h3>SHIFT and second functions</h3>
+  <p>Hold the <kbd>Shift</kbd> key while you use the console, or click SHIFT: it stays on until you click it again. A <b>right click</b> on a button or a pad is SHIFT and the button at once.</p>
+  <dl>
+    <dt>SHIFT + pad</dt><dd>Deletes that pad’s hot cue</dd>
+    <dt>SHIFT + HOT CUE</dt><dd>GATE CUE: plays while you hold the pad</dd>
+    <dt>SHIFT + BEAT LOOP</dt><dd>BEAT LOOP 2, other lengths</dd>
+    <dt>SHIFT + SLIP LOOP</dt><dd>RELEASE FX: brake, spin, echo out</dd>
+    <dt>SHIFT + BEAT JUMP</dt><dd>BEAT JUMP 2, other jumps</dd>
+    <dt>SHIFT + TAP</dt><dd>AUTO: Beat FX follows the track’s BPM again</dd>
+  </dl>
+  <h3>Other labels on the console</h3>
+  <p>A dash before a label means “press and hold”, two dots “press twice”.</p>
+  <dl>
+    <dt>— 4BEAT</dt><dd>Hold LOOP IN</dd>
+    <dt>— CALL</dt><dd>Hold HOT CUE</dd>
+    <dt>— INST.DOUBLES</dt><dd>Hold BEAT SYNC, or press LOAD twice</dd>
+    <dt>IN ADJUST, OUT ADJUST</dt><dd>LOOP IN or LOOP OUT during a loop, then turn the jog</dd>
+    <dt>1/2X, 2X</dt><dd>The CUE/LOOP CALL arrows during a loop</dd>
+    <dt>⏻</dt><dd>The button on the rear edge, above MIC, switches the console on and off</dd>
+    <dt>— USB STOP</dt><dd>Hold until the port’s lamp goes out: the drive is ejected</dd>
+    <dt>UTILITY</dt><dd>Hold MENU; press MENU again to leave</dd>
+  </dl>
+  <h3>Mouse</h3>
+  <dl>
+    <dt>Click a USB port</dt><dd>Choose what to insert: a drive of the computer or the emulator’s folder</dd>
+    <dt>Drag</dt><dd>Knobs, faders and jogs. With <kbd>Ctrl</kbd> knobs move slowly</dd>
+    <dt>Wheel</dt><dd>Knobs, faders, selector and jogs</dd>
+    <dt>Wheel over the screen</dt><dd>Zooms the waveforms, scrolls the lists: like turning the selector</dd>
+    <dt>Double click</dt><dd>Returns a knob or fader to its starting position</dd>
+    <dt><kbd>Ctrl</kbd> + click</dt><dd>Keeps a button down until you release <kbd>Ctrl</kbd></dd>
+  </dl>
+  <h3>Keyboard</h3>
+  <dl>
+    <dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>PLAY/PAUSE of deck 1 and 2</dd>
+    <dt><kbd>Q</kbd> <kbd>W</kbd></dt><dd>CUE of deck 1 and 2</dd>
+    <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></dt><dd>Selector: scroll and confirm</dd>
+    <dt><kbd>Esc</kbd></dt><dd>BACK</dd>
+    <dt><kbd>Z</kbd></dt><dd>Enlarge the screen</dd>
+  </dl>
+</div></aside>
+<aside class="side" id="p-set"><header><h2>Settings</h2></header><div class="body">
+  <label class="opt"><div>One color for each hot cue<span>This is HOT CUE COLOR in the UTILITY menu. When off, new hot cues are all green.</span></div><input type="checkbox" class="switch" id="o-hc" disabled></label>
+  <label class="opt"><div>3-band waveform<span>Every USB drive you insert starts with the 3BAND waveform. SHORTCUT on the console changes it at any time. When off, the drive’s own setting is used.</span></div><input type="checkbox" class="switch" id="o-wv" disabled></label>
+  <label class="opt"><div>Hot cues without waiting<span>Turns QUANTIZE off on both decks at start-up. With QUANTIZE on, a hot cue pressed during playback starts on the next beat; the button on the console turns it back on at any time.</span></div><input type="checkbox" class="switch" id="o-qz" disabled></label>
+  <label class="opt"><div>Direct sound<span>The lowest delay: the sound card belongs to the console alone and other apps are silent while its sound is on. When off, the card is shared and the delay is a little longer.</span><span id="o-di-now"></span></div><input type="checkbox" class="switch" id="o-di" disabled></label>
+  <label class="opt"><div>Sound on at start-up<span>When off, it starts when you press the volume icon.</span></div><input type="checkbox" class="switch" id="o-au"></label>
+  <h3>USB drives</h3>
+  <p>Hot cues, memory cues, history, settings and recordings are saved to the drive or to the folder, as on the real console. Before a file is changed, the original is kept in the <kbd>Backups</kbd> folder of the emulator. Unplug a drive only after ejecting it with USB STOP.</p>
+  <p>Changes are written while you play; ejecting writes the last ones.</p>
+</div></aside>
+<aside class="side" id="p-log"><header><h2>Firmware log</h2></header><pre id="log" tabindex="0"></pre></aside>
+<dialog id="ask"><h2></h2><p></p>
+  <form method="dialog"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes"></button></form></dialog>
+<dialog id="about"><h2>XDJ-RX3</h2><p>Emulator of the console, running its original firmware 1.20.<br><br>Not affiliated with or endorsed by AlphaTheta. Trademarks belong to their owners. No firmware is included.</p>
+  <form method="dialog"><button class="btn" value="no">Close</button></form></dialog>
+<div id="toasts" role="status"></div>
+
+<script src="/i18n.js"></script>
+<script src="/logos.js"></script>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const svg = $("#slate"), stage = $("#stage");
+const W = 1920, H = 1080;
+const VX = -44.2, VY = 127, VW = 1882.35, VH = 1058.82, U = W / VW;   // finestra del disegno sulle coordinate della foto
+const px = x => (x - VX) * U, py = y => (y - VY) * U;                 // coordinate del disegno -> pixel della base
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rad = d => d * Math.PI / 180;
+const polar = (cx, cy, r, deg) => [cx + Math.sin(rad(deg)) * r, cy - Math.cos(rad(deg)) * r];   // 0 gradi = in alto, orario
+
+const C = {
+  black: "#0c0c0f", well: "#050506", dark: "#1c1c20", key: "#26262b", btn: "#303037", line: "#8a8a92", silver: "#64646e", edge: "#3c3c43",
+  text: "#d2d2d8", dim: "#9a9aa4", white: "#ececf0", tag: "#c9c9ce", red: "#ff4040", orange: "#ff9d0a", green: "#28dc3c",
+  blue: "#3d86ff", vinyl: "#2f6bff", led: "#ff3038",
+};
+
+// ---------------------------------------------------------------- base 1920x1080, scalata alla finestra
+// La barra passa dietro lo schermo della console: i suoi due lati stanno negli spazi liberi. Se la finestra e' troppo
+// piccola perche' ci stiano, la console si sposta tutta sotto la barra.
+let K = 1, OX = 0, OY = 0; const onFit = [], SIDE = 86;                  // SIDE: dove comincia il fianco del selettore, a destra dello schermo
+function fit() {
+  const w = innerWidth, h = innerHeight, sides = [$("#bar-l"), $("#bar-r")], BAR = $("#strip").offsetHeight;
+  document.body.classList.remove("tight", "tighter");
+  K = Math.min(w / W, h / H); let ox = (w - W * K) / 2, oy = Math.max((h - H * K) / 2, 0);
+  const room = [ox + 668 * K, w - ox - 1250 * K], fits = () => sides.every((e, i) => e.scrollWidth <= room[i]);
+  if (oy < BAR && (!fits() || oy + SIDE * K < BAR + 2)) {
+    K = Math.min(w / W, (h - BAR) / H); ox = (w - W * K) / 2; oy = BAR + (h - BAR - H * K) / 2;
+  }
+  if (oy >= BAR) for (const c of ["tight", "tighter"]) if (sides[0].scrollWidth + sides[1].scrollWidth > w) document.body.classList.add(c);
+  OX = ox; OY = oy; stage.style.transform = `translate(${ox}px, ${oy}px) scale(${K})`;
+  // i livelli "will-change" restano alla nitidezza della scala in cui sono nati: si rifanno a ogni cambio
+  stage.classList.remove("live"); requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add("live")));
+  for (const f of onFit) f();
+}
+addEventListener("resize", fit);
+// la barra cambia larghezza quando arrivano i suoi testi: si rifanno i conti solo se cambia davvero
+{ let was = 0; const o = new ResizeObserver(() => { const now = $("#bar-l").offsetWidth + $("#bar-r").offsetWidth; if (Math.abs(now - was) > 12) { fit(); was = $("#bar-l").offsetWidth + $("#bar-r").offsetWidth; } }); o.observe($("#bar-l")); o.observe($("#bar-r")); }
+// punto del puntatore nelle coordinate del disegno
+function sp(e) { const r = svg.getBoundingClientRect();
+  return { x: VX + (e.clientX - r.left) * VW / r.width, y: VY + (e.clientY - r.top) * VH / r.height }; }
+
+// ---------------------------------------------------------------- primitive SVG
+const S = (tag, a = {}, p) => { const e = document.createElementNS(NS, tag);
+  for (const k in a) e.setAttribute(k, a[k]); if (p) p.append(e); return e; };
+function T(p, x, y, txt, size = 8, anchor = "middle", o = {}) {
+  const lines = String(txt).split("\n");
+  const t = S("text", { x, y: y - (lines.length - 1) * size * .52, "font-size": size, "text-anchor": anchor,
+    "dominant-baseline": "central", fill: C.text, ...o }, p);
+  if (lines.length === 1) t.textContent = txt;
+  else lines.forEach((l, i) => { const s = S("tspan", { x, dy: i ? size * 1.04 : 0 }, t); s.textContent = l; });
+  return t;
+}
+const L = (p, x1, y1, x2, y2, w = 1, col = C.line, o = {}) => S("line", { x1, y1, x2, y2, stroke: col, "stroke-width": w, ...o }, p);
+const P = (p, d, o = {}) => S("path", { d, fill: "none", stroke: C.line, "stroke-width": 1, ...o }, p);
+const disc = (p, cx, cy, r, fill, o = {}) => S("circle", { cx, cy, r, fill, ...o }, p);
+const ring = (p, cx, cy, r, w, col) => S("circle", { cx, cy, r, fill: "none", stroke: col, "stroke-width": w }, p);
+const box = (p, x, y, w, h, rx, a = {}) => S("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx, ...a }, p);
+// cartellino stampato: pieno (chiaro, scritta scura) o solo bordo
+function tag(p, x, y, txt, filled = true, size = 6.6, cls = "") {
+  if (cls) p = S("g", { class: cls }, p);
+  const w = txt.length * size * .64 + 7, h = size + 3.4;
+  box(p, x, y, w, h, 2.4, filled ? { fill: C.tag } : { fill: "none", stroke: C.text, "stroke-width": .8 });
+  T(p, x, y + .3, txt, size, "middle", { fill: filled ? "#0b0b0d" : C.text, "font-weight": 700 });
+}
+// marchio con i contorni veri (logos.js), centrato e largo w; se il file manca, il nome scritto
+function logo(p, name, x, y, w, fill, or, o = {}) {
+  const l = window.LOGOS?.[name]; if (!l) return or && T(p, x, y, or, w / or.length * 1.75, "middle", { fill, "font-weight": 700 });
+  const k = w / l[0]; return S("path", { d: l[2], fill, transform: `translate(${x - w / 2} ${y - l[1] * k / 2}) scale(${k})`, ...o }, p);
+}
+// titolo di sezione con righe ai lati: ── MIC ──
+function heading(p, x, y, txt, x0, x1, size = 8.6) {
+  const half = txt.length * size * .35 + 5;
+  if (x0 < x - half) L(p, x0, y, x - half, y);
+  if (x1 > x + half) L(p, x + half, y, x1, y);
+  T(p, x, y, txt, size, "middle", { "font-weight": 700 });
+}
+// simboli dei tasti, disegnati (i caratteri cambierebbero da un PC all'altro)
+function icon(p, what, x, y, s, fill = C.white) {
+  const tri = (cx, dir) => `M${cx + dir * s * .5},${y} L${cx - dir * s * .42},${y - s * .56} V${y + s * .56} Z`;
+  const bar = (cx, w = .2) => `M${cx - s * w / 2},${y - s * .56} h${s * w} v${s * 1.12} h${-s * w} Z`;
+  const d = { left: tri(x, -1), right: tri(x, 1), rew: tri(x - s * .46, -1) + tri(x + s * .46, -1), ffw: tri(x - s * .46, 1) + tri(x + s * .46, 1),
+    prev: bar(x - s * 1.1) + tri(x - s * .46, -1) + tri(x + s * .46, -1), next: tri(x - s * .46, 1) + tri(x + s * .46, 1) + bar(x + s * 1.1),
+    play: tri(x - s * 1.05, 1) + `M${x - s * .16},${y + s * .56} L${x + s * .24},${y - s * .56} h${s * .14} L${x - s * .02},${y + s * .56} Z` + bar(x + s * .78, .26) + bar(x + s * 1.24, .26) }[what];
+  return S("path", { d, fill }, p);
+}
+
+const defs = S("defs", {}, svg);
+const grad = (id, stops, o = {}) => `<linearGradient id="${id}" x1="${o.x1 ?? 0}" y1="${o.y1 ?? 0}" x2="${o.x2 ?? 0}" y2="${o.y2 ?? 1}">${
+  stops.map(([a, c]) => `<stop offset="${a}" stop-color="${c}"/>`).join("")}</linearGradient>`;
+const metal = [[0, "#5d5d63"], [.18, "#2c2c31"], [.38, "#77777e"], [.55, "#2a2a2f"], [.75, "#66666d"], [1, "#222226"]];
+defs.innerHTML = grad("g-body", [[0, "#1d1d20"], [.5, "#151517"], [1, "#101012"]]) + grad("g-gloss", [[0, "#0d0d10"], [1, "#060608"]])
+  + grad("g-hous", [[0, "#26262a"], [.12, "#0c0c0f"], [1, "#08080a"]]) + grad("g-cap", [[0, "#54545b"], [.45, "#2f2f35"], [.55, "#2a2a30"], [1, "#47474e"]])
+  + grad("g-metal", metal, { x2: 1 }) + grad("g-key", [[0, "#3a3a40"], [1, "#1b1b1f"]])
+  + grad("g-silver", [[0, "#e6e6ea"], [.45, "#8d8d95"], [.6, "#a9a9b0"], [1, "#5f5f67"]], { x2: 1 })
+  + grad("g-stick", [[0, "#c9c9d1"], [.5, "#8e8e98"], [1, "#b4b4bd"]], { x2: 1 })
+  + `<radialGradient id="g-knob" cx=".4" cy=".32" r=".8"><stop offset="0" stop-color="#4a4a51"/><stop offset="1" stop-color="#17171a"/></radialGradient>
+  <radialGradient id="g-platter" cx=".5" cy=".5" r=".5"><stop offset=".5" stop-color="#1d1d20"/><stop offset=".9" stop-color="#141416"/><stop offset="1" stop-color="#0c0c0e"/></radialGradient>
+  <pattern id="p-brush" width="7" height="60" patternUnits="userSpaceOnUse"><path d="M1 0V60M3.5 0V34M5.6 20V60" stroke="#fff" stroke-width=".5" opacity=".035"/></pattern>`;
+
+// scritta che compare sopra il comando mentre lo si muove
+const sayEl = $("#say"); let sayT = 0;
+function say(x, y, txt) { sayEl.textContent = txt; sayEl.style.left = px(x) + "px"; sayEl.style.top = py(y) + "px";
+  sayEl.style.display = "block"; clearTimeout(sayT); sayT = setTimeout(() => sayEl.style.display = "none", 900); }
+
+// ---------------------------------------------------------------- comandi al firmware
+// Un WebSocket sempre aperto: i comandi partono appena succedono, nell'ordine giusto, e dalla stessa via tornano spie,
+// livelli e stato. Se il collegamento fosse intasato i movimenti ancora in attesa della stessa manopola si fondono
+// nell'ultimo valore (gli scatti si sommano), ma mai scavalcando un tasto.
+const link = { ws: null, up: false, rtt: 0, on: {} };
+const out = []; let sending = false;
+function post(path, body, merge) {
+  if (merge) for (let i = out.length - 1; i >= 0 && out[i][2]; i--) if (out[i][2] === merge) {
+    if (path === "/api/turn") body.ticks = clamp(body.ticks + out[i][1].ticks, -100, 100);
+    out[i][1] = body; return; }
+  out.push([path, body, merge]); if (!sending) { sending = true; queueMicrotask(flush); }
+}
+function flush() {
+  if (!link.up) { out.length = 0; sending = false; return; }      // senza bridge i comandi non hanno dove andare
+  if (link.ws.bufferedAmount > 2048) { setTimeout(flush, 4); return; }
+  while (out.length) link.ws.send(JSON.stringify(out.splice(0, 200).map(([p, b]) => [p, b])));
+  sending = false;
+}
+(function connect(wait = 250) {
+  const ws = link.ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { wait = 250; link.up = true; link.on.up?.(); };
+  ws.onmessage = e => { const m = JSON.parse(e.data);
+    if (m.leds) link.on.leds?.(m.leds); if (m.status) link.on.status?.(m.status);
+    if (m.pong) link.rtt = link.rtt ? link.rtt * .7 + (performance.now() - m.pong) * .3 : performance.now() - m.pong; };
+  ws.onclose = () => { if (link.up) { link.up = false; link.on.down?.(); } setTimeout(connect, wait, Math.min(2000, wait * 2)); };
+})();
+setInterval(() => { if (link.up) link.ws.send(JSON.stringify({ ping: performance.now() })); }, 1000);
+const press = (keys, op) => keys.forEach(([key, ch]) => post("/api/key", { key, op, ch }));
+// posizione di manopole e fader (analog) o degli interruttori (value), come la manda il pannello vero: operazione 5
+const setAnalog = (keys, v) => keys.forEach(([key, ch]) => post("/api/key", { key, op: 5, ch, analog: +v.toFixed(4) }, `a${key}.${ch}`));
+const setSwitch = (key, ch, value) => post("/api/key", { key, op: 5, ch, value });
+const turnTicks = (key, ch, ticks) => post("/api/turn", { key, ch, ticks }, `t${key}.${ch}`);
+const onPanel = {};      // "tasto.canale" -> disegna la posizione ricordata dal bridge (/api/panel)
+const controls = [];     // elenco dei comandi, per le prove automatiche
+
+const latched = new Set();   // tasti/tocchi tenuti con Ctrl
+document.addEventListener("keyup", e => { if (e.key === "Control") [...latched].forEach(f => f()); });
+addEventListener("blur", () => [...latched].forEach(f => f()));
+
+// SHIFT di un deck: puo' tenerlo giu' la tastiera (Maiusc, tutti e due i deck), un clic sul tasto SHIFT (resta attivo
+// finche' non lo si ripreme) o il tasto destro su un altro tasto. Al firmware arriva una pressione sola.
+const shift = { 1: new Set(), 2: new Set() };
+function holdShift(ch, who, on) {
+  const s = shift[ch], was = s.size; on ? s.add(who) : s.delete(who);
+  if (!!was !== !!s.size) { press([[0x4103, ch]], s.size ? 0 : 2); stage.classList.toggle("shift" + ch, !!s.size); }
+}
+const dropShift = who => { for (const ch of [1, 2]) holdShift(ch, who, false); };
+addEventListener("blur", () => dropShift("keyboard"));
+function shiftKey(g, ch) {
+  g.classList.add("ctl", "shf" + ch); S("title", {}, g).textContent = `SHIFT deck ${ch}: click to lock or unlock it, hold to use it on the fly`;
+  controls.push({ name: `SHIFT deck ${ch}`, kind: "tasto", g, keys: [[0x4103, ch]] });
+  let t0 = 0, was = false, down = false;
+  g.addEventListener("pointerdown", e => { e.preventDefault(); if (e.button) return; down = true; g.setPointerCapture(e.pointerId); t0 = performance.now(); was = shift[ch].has("clic"); holdShift(ch, "clic", true); });
+  const up = () => { if (!down) return; down = false; if (was || performance.now() - t0 > 400) holdShift(ch, "clic", false); };
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, up);
+  return g;
+}
+svg.addEventListener("contextmenu", e => e.preventDefault());
+
+// il deck di cui serve SHIFT per la seconda funzione di un tasto (0 = non ne ha): i tasti dei deck, e TAP (uno dei due)
+const shiftOf = ([key, ch]) => key === 0x4492 ? 1 : ch > 0 && key >= 0x4100 && key < 0x4400 ? ch : 0;
+function pressable(g, keys, name) {
+  g.classList.add("ctl"); S("title", {}, g).textContent = name; controls.push({ name, kind: "tasto", g, keys });
+  let held = false, latch = false, right = false;
+  const release = () => { if (!held) return; held = false; latch = false; latched.delete(release); g.classList.remove("down"); press(keys, 2);
+    if (right) { right = false; holdShift(shiftOf(keys[0]), "destro", false); } };
+  g.addEventListener("pointerdown", e => { e.preventDefault(); if (e.button && !(e.button === 2 && shiftOf(keys[0]))) return;
+    if (held) { if (latch) release(); return; }
+    if (e.button === 2) { right = true; holdShift(shiftOf(keys[0]), "destro", true); }
+    held = true; latch = e.ctrlKey && !right; if (latch) latched.add(release);
+    g.classList.add("down"); g.setPointerCapture(e.pointerId); press(keys, 0); });
+  const up = () => { if (!latch) release(); };
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, up);
+  return g;
+}
+// trascinamento con cattura del puntatore: start(e) puo' rifiutare con false
+function draggable(g, { start, move, end }) {
+  g.classList.add("ctl"); let on = false;
+  g.addEventListener("pointerdown", e => { e.preventDefault(); if (on || e.button || start(e) === false) return;
+    on = true; g.setPointerCapture(e.pointerId); g.classList.add("down"); });
+  g.addEventListener("pointermove", e => { if (on) move(e); });
+  const stop = () => { if (!on) return; on = false; g.classList.remove("down"); if (end) end(); };
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, stop);
+}
+// Lo schermo mostra le onde quando sono spente le spie di SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH e MENU. Li' il selettore
+// fa lo zoom (orario = piu' vicino), nelle liste scende. Con la rotella: su = piu' vicino, oppure riga sopra.
+let waveView = true;
+const rotary = up => waveView ? up : -up;
+const wheelTurn = turn => { let left = 0, at = 0;            // un touchpad manda tanti passi piccoli: si sommano
+  return e => { e.preventDefault(); if (e.ctrlKey) return; const d = e.deltaMode ? e.deltaY * 40 : e.deltaY; if (e.timeStamp - at > 250 || d * left < 0) left = 0; at = e.timeStamp;
+    left += d; const n = Math.abs(d) >= 50 ? Math.sign(d) : Math.trunc(left / 50); if (n) { left = 0; turn(rotary(-n)); } }; };
+const onWheel = (g, fn) => g.addEventListener("wheel", e => { e.preventDefault(); fn(e.deltaY < 0 ? 1 : -1, e); }, { passive: false });
+
+// ---------------------------------------------------------------- spie (dal firmware, /api/leds)
+// Ogni spia e' uno strato "acceso" sopra il disegno spento: colore del firmware (RGB) o di default, luminosita' piena o
+// attenuata. Chi lampeggia sta acceso e poi spento per il periodo detto dal firmware, tutti sullo stesso orologio.
+const lamps = []; let blinkers = [];
+function lamp(id, slot, el, color, how = "fill", ops = [1, .42]) {
+  [].concat(el).forEach(e => { e.style.opacity = 0; e.setAttribute(how, color); lamps.push({ id, slot, el: e, color, how, ops, was: "", on: 0, cur: 0, per: 0 }); });
+}
+const shine = (l, o) => { if (o !== l.cur) { l.cur = o; l.el.style.opacity = o; } };
+function applyLamps(leds) {
+  let changed = false;
+  for (const l of lamps) {
+    const v = leds[`${l.id}.${l.slot}`], is = v && v[0] ? v.join() : "";
+    if (is === l.was) continue;
+    l.was = is; changed = true; l.on = l.per = 0;
+    if (is) {
+      // un LED blu o rosso puro sullo schermo del PC sembra piu' spento che sulla console: si schiarisce di un quarto
+      l.el.setAttribute(l.how, v[2] || v[3] || v[4] ? `rgb(${v.slice(2, 5).map(c => Math.round(c + (255 - c) * .24))})` : l.color);
+      l.on = l.ops[v[1] === 1 ? 1 : 0]; l.per = v[0] === 2 ? v[5] || 500 : 0;
+    }
+    if (!l.per) shine(l, l.on);
+  }
+  if (changed) blinkers = lamps.filter(l => l.per);
+}
+const blink = now => { for (const l of blinkers) shine(l, Math.floor(now / l.per) & 1 ? 0 : l.on); };
+// alone di luce: lo stesso bordo piu' largo e trasparente (i filtri di sfocatura costano a ogni ridisegno)
+function halo(p, make, w) { const g = S("g", { fill: "none" }, p);
+  for (const [k, o] of [[4.2, .1], [2.6, .2], [1, 1]]) { const e = make(g); e.setAttribute("stroke-width", w * k); e.setAttribute("stroke-opacity", o); }
+  return g; }
+
+// ---------------------------------------------------------------- tasti
+// tondo: pozzetto, corona, faccia. lamp.mode: dot = led al centro, face = faccia illuminata, ring = corona luminosa
+function roundKey(o) {
+  const { x, y, R, keys } = o, g = S("g", {}, svg), lt = o.lamp, slot = lt && (lt.slot ?? (keys[0][1] || 1));
+  disc(g, x, y, R + 5, "transparent"); disc(g, x, y, R + 1.6, C.well, { stroke: C.edge, "stroke-width": .8 });
+  disc(g, x, y, R, "url(#g-key)", { stroke: "#5a5a62", "stroke-width": .9 });
+  const rf = R * (o.face ?? .74);
+  disc(g, x, y, rf, o.fill || "#1a1a1e", { class: "face", stroke: "#08080a", "stroke-width": 1 });
+  if (lt && lt.mode === "face") lamp(lt.id, slot, disc(g, x, y, rf, lt.color), lt.color);
+  else if (lt && lt.mode === "ring") lamp(lt.id, slot, halo(g, q => S("circle", { cx: x, cy: y, r: R }, q), lt.w || 2.6), lt.color, "stroke");
+  else if (lt) {
+    const r = Math.max(2.1, R * .24); disc(g, x, y, r, "#3b1f22");
+    const q = S("g", {}, g); disc(q, x, y, r * 2.2, null, { "fill-opacity": .22 }).removeAttribute("fill"); disc(q, x, y, r).removeAttribute("fill");
+    lamp(lt.id, slot, q, lt.color);
+  }
+  if (o.legend) T(g, x, y + .4, o.legend, o.size || 8, "middle", { fill: o.legendCol || C.text, "font-weight": 700 });
+  if (o.icon) icon(g, o.icon, x, y, o.size || 6, o.legendCol);
+  if (lt && lt.mode === "ring" && lt.text && o.legend) lamp(lt.id, slot, T(g, x, y + .4, o.legend, o.size || 8, "middle", { "font-weight": 700 }), lt.color);
+  return pressable(g, keys, o.name);
+}
+// rettangolare. lamp.mode: face = faccia piena, frame = bordo e scritta accesi
+function rectKey(o) {
+  const { x, y, w, h, keys } = o, g = S("g", {}, svg), rx = o.rx ?? 2.4, lt = o.lamp, slot = lt && (lt.slot ?? (keys[0][1] || 1));
+  box(g, x, y, w + 6, h + 6, rx + 2, { fill: "transparent" });
+  box(g, x, y, w, h, rx + 1, { fill: C.well, stroke: C.edge, "stroke-width": .9 });
+  box(g, x, y, w - 3, h - 3, rx, { class: "face", fill: o.fill || "url(#g-key)", stroke: "#4c4c54", "stroke-width": .7 });
+  const say_ = (col, extra = {}) => T(g, x, y + .4, o.legend, o.size || 7.4, "middle", { fill: col, "font-weight": 700, ...extra });
+  if (o.outline) box(g, x, y, o.outline, h * .5, 1.6, { fill: "none", stroke: C.text, "stroke-width": .8 });
+  if (o.icon) icon(g, o.icon, x, y, o.size || 6);
+  if (lt && lt.mode === "frame") {
+    box(g, x, y, w - 4.4, h - 4.4, rx, { fill: "none", stroke: lt.color, "stroke-width": 1.2, opacity: .22 });
+    if (o.legend) say_(lt.color, { opacity: .5 });
+    lamp(lt.id, slot, halo(g, q => box(q, x, y, w - 4.4, h - 4.4, rx), 1.5), lt.color, "stroke", lt.ops);
+    if (o.legend) lamp(lt.id, slot, say_(lt.color), lt.color, "fill", lt.ops);
+  } else {
+    if (o.legend) say_(o.legendCol || C.text);
+    if (lt) { lamp(lt.id, slot, box(g, x, y, w - 3.4, h - 3.4, rx, { stroke: "none" }), lt.color, "fill", lt.ops);
+      if (o.legend) lamp(lt.id, slot, say_(lt.legend || "#141416"), lt.legend || "#141416", "fill", [1, 1]); }
+  }
+  return o.custom ? o.custom(g) : pressable(g, keys, o.name);
+}
+
+// ---------------------------------------------------------------- manopole
+// r = raggio del corpo; ring = corona bianca (EQ); silver = metallo chiaro (TRIM e COLOR); scale = raggio della scala a punti
+const KNOB = {
+  eq:    { r: 14.6, ring: 17.6, scale: 23 },
+  trim:  { r: 14.6, silver: true, scale: 21.5 },
+  dark:  { r: 16.4, scale: 22 },
+  color: { r: 19, silver: true, arcs: 25.4 },
+  enc:   { r: 16.4 },
+  small: { r: 13, silver: true, scale: 18.4 },
+};
+const gear = (r0, r1, n = 14) => { const p = 360 / n, pts = [];
+  for (let i = 0; i < n; i++) for (const [a, r] of [[-.42, r0], [-.24, r1], [.24, r1], [.42, r0]]) pts.push(polar(0, 0, r, (i + a) * p).map(v => v.toFixed(2)).join());
+  return "M" + pts.join("L") + "Z"; };
+// o: x, y, type, keys, def, name, ends [min, max], enc (encoder a scatti), onSet (comando solo della pagina), note
+function knob(o) {
+  const st = KNOB[o.type], { x, y, keys } = o, g = S("g", {}, svg), far = st.scale || st.arcs || st.r;
+  if (st.scale) for (let i = -5; i <= 5; i++) {
+    const a = i * 30;
+    if (Math.abs(i) === 5) { const p = polar(x, y, st.scale - 5.4, a), q = polar(x, y, st.scale + 2.4, a); L(g, ...p, ...q, 1, C.text); }
+    else if (!(o.skip || []).includes(i)) disc(g, ...polar(x, y, st.scale, a), i ? .95 : 1.15, C.text);
+  }
+  if (st.arcs) for (const s of [-1, 1]) {   // COLOR: due arcate che si allargano verso LOW e HI
+    const pts = [], back = []; for (let t = 0; t <= 1.001; t += .05) { const a = s * (6 + 134 * t); pts.push(polar(x, y, st.arcs + .4 + 1.2 * t, a)); back.unshift(polar(x, y, st.arcs - .4 - 1.2 * t, a)); }
+    P(g, "M" + pts.concat(back).map(q => q.map(v => v.toFixed(2)).join()).join("L") + "Z", { fill: C.text, stroke: "none" });
+  }
+  if (o.ends) o.ends.forEach((t, i) => { const s = i ? 1 : -1, size = /[∞]/.test(t) ? 9 : 6.6;
+    T(g, x + s * (o.endX ?? far * .72 + 2), y + far + (o.endY ?? 3.4), t, size); });
+  disc(g, x, y, far + 3, "transparent");
+  disc(g, x, y + 1.6, (st.ring || st.r) + 1.6, "#000", { opacity: .55 });
+  if (st.ring) { disc(g, x, y, st.ring, "#0a0a0c"); ring(g, x, y, st.ring - .9, 1.9, "#e8e8ec"); }
+  const face = S("g", { class: "face" }, g);
+  const body = S("g", {}, face);   // ruota con la posizione
+  S("path", { d: gear(st.r * .9, st.r, 16), fill: st.silver ? "#77777f" : "#222226", stroke: "#0a0a0c", "stroke-width": .6 }, body);
+  disc(face, x, y, st.r * .8, st.silver ? "url(#g-silver)" : "url(#g-knob)", { stroke: "#0a0a0c", "stroke-width": .5 });
+  const mark = S("g", {}, face);
+  if (!o.enc) { L(mark, 0, -st.r * .12, 0, -st.r * .97, st.silver ? 3.4 : 0, "#26262a"); L(mark, 0, -st.r * .12, 0, -st.r * .97, 2, "#fff"); }
+  const s_ = { v: o.def ?? .5, angle: 0 };
+  const draw = () => { const t = `translate(${x} ${y}) rotate(${o.enc ? s_.angle : -150 + 300 * s_.v})`; body.setAttribute("transform", t); mark.setAttribute("transform", t); };
+  draw();
+  S("title", {}, g).textContent = o.name + (o.note ? ` (${o.note})` : "");
+  controls.push({ name: o.name, kind: o.enc ? "encoder" : "manopola", g, keys: keys || [], x, y });
+  const tell = () => say(x, y - far - 14, o.enc ? o.name : `${o.name}  ${o.show ? o.show(s_.v) : Math.round(s_.v * 100) + "%"}`);
+  const set = v => { v = clamp(v, 0, 1); if (v !== s_.v) { s_.v = v; draw(); if (o.onSet) o.onSet(v); if (keys) setAnalog(keys, v); } tell(); };
+  const turn = d => { s_.angle += d * 24; draw(); turnTicks(keys[0][0], keys[0][1], d); tell(); };
+  if (keys && !o.enc) onPanel[keys[0].join(".")] = ([, a]) => { s_.v = clamp(a, 0, 1); draw(); };
+  let y0 = 0;
+  draggable(g, { start: e => { y0 = e.clientY; }, move: e => {
+    const d = (y0 - e.clientY) / K;
+    if (o.enc) { const n = Math.trunc(d / 12); if (n) { turn(n); y0 = e.clientY; } }
+    else { set(s_.v + d / (e.ctrlKey ? 1200 : 200)); y0 = e.clientY; } } });
+  onWheel(g, (d, e) => o.enc ? turn(d) : set(s_.v + d * (e.ctrlKey ? .005 : .03)));
+  if (!o.enc) g.addEventListener("dblclick", () => set(o.def ?? .5));
+  return g;
+}
+
+// selettore rotativo a posizioni: items = [[valore per il firmware, nome, angolo, x, y, ancoraggio, larghezza]]
+function selector(o) {
+  const { x, y, R, items, key } = o, g = S("g", {}, svg);
+  let pos = 0;
+  const names = items.map(([, t, a, tx, ty, anchor, len], i) => {
+    const h = S("g", { class: "ctl" }, svg), e = T(h, tx, ty, o.print?.[t] ?? t, o.size, anchor, len ? { textLength: len, lengthAdjust: "spacingAndGlyphs" } : {});
+    const w = len || t.length * o.size * .66, x0 = anchor === "end" ? tx - w : anchor === "start" ? tx : tx - w / 2;
+    S("rect", { x: x0 - 2, y: ty - o.size * .58, width: w + 4, height: o.size * 1.16, fill: "transparent" }, h);
+    h.addEventListener("pointerdown", ev => { ev.preventDefault(); set(i); });
+    L(g, ...polar(x, y, R + 2, a), ...polar(x, y, R + 5, a), .9, C.text);
+    return e; });
+  disc(g, x, y, R + 5, "transparent"); disc(g, x, y + 1.6, R + 1.4, "#000", { opacity: .55 });
+  const face = S("g", { class: "face" }, g), body = S("g", {}, face);
+  S("path", { d: gear(R * .92, R, 18), fill: "#222226", stroke: "#0a0a0c", "stroke-width": .6 }, body);
+  disc(body, 0, 0, R * .84, "url(#g-knob)");
+  S("path", { d: `M${-R * .3},${R * .72} L${-R * .2},${-R * .86} H${R * .2} L${R * .3},${R * .72} Z`, fill: "#2c2c31", stroke: "#0a0a0c", "stroke-width": .6 }, body);
+  L(body, 0, -R * .1, 0, -R * .9, 2, "#fff");
+  const draw = () => { body.setAttribute("transform", `translate(${x} ${y}) rotate(${items[pos][2]})`);
+    names.forEach((n, i) => { n.setAttribute("fill", i === pos ? "#fff" : C.text); n.setAttribute("font-weight", i === pos ? 700 : 400); }); };
+  const set = i => { i = clamp(i, 0, items.length - 1); if (i !== pos) { pos = i; draw(); setSwitch(key, 0, items[pos][0]); } say(x, y - R - 12, `${o.name}  ${items[pos][1]}`); };
+  onPanel[`${key}.0`] = ([v]) => { const i = items.findIndex(t => t[0] === v); if (i >= 0) { pos = i; draw(); } };
+  pos = items.findIndex(t => t[0] === 0); draw();
+  S("title", {}, g).textContent = o.name; controls.push({ name: o.name, kind: "selettore", g, keys: [[key, 0]], x, y, items });
+  let y0 = 0;
+  draggable(g, { start: e => { y0 = e.clientY; }, move: e => { const n = Math.trunc((y0 - e.clientY) / K / 14); if (n) { set(pos + n); y0 = e.clientY; } } });
+  onWheel(g, d => set(pos + d));
+}
+
+// interruttore a slitta: items = [[valore, nome]] da sinistra a destra
+function slide(o) {
+  const { x, y, w, items, key, ch = 0 } = o, g = S("g", {}, svg), n = items.length, at = i => x + (i - (n - 1) / 2) * w * .29;
+  box(g, x, y, w + 8, 24, 4, { fill: "transparent" });
+  box(g, x, y, w, 15, 2, { fill: C.well, stroke: "#4c4c54", "stroke-width": .9 });
+  const thumb = S("g", { class: "face" }, g);
+  box(thumb, 0, y, w * .36, 11, 1.4, { fill: "url(#g-cap)", stroke: "#6a6a72", "stroke-width": .6 }); L(thumb, 0, y - 3.6, 0, y + 3.6, 1.4, "#d8d8de");
+  let pos = o.start || 0;
+  const draw = () => thumb.setAttribute("transform", `translate(${at(pos)} 0)`);
+  const set = i => { i = clamp(i, 0, n - 1); if (i !== pos) { pos = i; draw(); setSwitch(key, ch, items[pos][0]); } say(x, y - 24, `${o.name}  ${items[pos][1]}`); };
+  onPanel[`${key}.${ch}`] = ([v]) => { const i = items.findIndex(t => t[0] === v); if (i >= 0) { pos = i; draw(); } };
+  draw(); S("title", {}, g).textContent = o.name; controls.push({ name: o.name, kind: "interruttore", g, keys: [[key, ch]], x, y, w, items });
+  const near = e => { const q = sp(e).x; let b = 0; for (let i = 1; i < n; i++) if (Math.abs(q - at(i)) < Math.abs(q - at(b))) b = i; return b; };
+  draggable(g, { start: e => set(near(e)), move: e => set(near(e)) });
+  onWheel(g, d => set(pos + d));
+}
+
+// cursori. geo: { x, y } del centro della corsa, len, horiz; min/max = valori ai due estremi (alto o sinistra = primo)
+function slider(g, o) {
+  const { x, y, len, horiz, cap, keys, name } = o, [vA, vB] = o.range;
+  let v = o.def;
+  const draw = () => { const t = ((v - vA) / (vB - vA) - .5) * len; cap.setAttribute("transform", `translate(${horiz ? x + t : x} ${horiz ? y : y + t})`); };
+  const set = n => { n = clamp(n, Math.min(vA, vB), Math.max(vA, vB)); if (n !== v) { v = n; draw(); setAnalog(keys, v); } };
+  onPanel[keys[0].join(".")] = ([, a]) => { v = a; draw(); };
+  draw(); S("title", {}, g).textContent = name; controls.push({ name, kind: "fader", g, keys, x, y, len, horiz, range: o.range });
+  // si trascina dal punto in cui si prende la testa; un clic sulla corsa la porta li'
+  let grab = 0; const along = e => { const q = sp(e); return horiz ? q.x - x : q.y - y; };
+  const pos = () => ((v - vA) / (vB - vA) - .5) * len, go = p => set(vA + (p / len + .5) * (vB - vA));
+  draggable(g, { start: e => { const p = along(e); grab = Math.abs(p - pos()) <= o.half ? p - pos() : 0; if (!grab) go(p); }, move: e => go(along(e) - grab) });
+  onWheel(g, (d, e) => set(v + (horiz ? 1 : Math.sign(vA - vB)) * d * Math.abs(vB - vA) * (e.ctrlKey ? .002 : .01)));
+  g.addEventListener("dblclick", () => set(o.def));
+}
+function channelFader(x, ch, side) {
+  const y = 993.5, len = 99, g = S("g", {}, svg);
+  box(g, x, y, 70, len + 34, 0, { fill: "transparent" });
+  for (let i = 0; i <= 10; i++) { const yy = y - len / 2 + i * len / 10; L(g, x - 29, yy, x + 29, yy, i % 10 ? .8 : 1.2, "#a4a4ac"); T(svg, x + side * 36, yy, String(10 - i), 6.6); }
+  box(g, x, y, 6, len + 16, 1, { fill: "#000", stroke: "#26262b", "stroke-width": .8 });
+  const cap = S("g", { class: "face" }, g);
+  box(cap, 0, 1.4, 46, 15, 2, { fill: "#000", opacity: .6 }); box(cap, 0, 0, 44, 13.6, 1.6, { fill: "url(#g-cap)", stroke: "#0a0a0c", "stroke-width": .7 }); L(cap, -21.4, 0, 21.4, 0, 2.2, "#fff");
+  slider(g, { x, y, len, cap, half: 9, keys: [[0x501e, ch]], range: [1, 0], def: 1, name: `Channel ${ch} fader` });
+}
+function crossFader(x, y) {
+  const len = 98, g = S("g", {}, svg);
+  box(g, x, y, len + 34, 66, 0, { fill: "transparent" });
+  for (let i = 0; i <= 10; i++) { const xx = x - len / 2 + i * len / 10; L(g, xx, y - 27, xx, y + 27, i % 5 ? .8 : 1.2, "#a4a4ac"); }
+  box(g, x, y, len + 24, 6, 1, { fill: "#000", stroke: "#26262b", "stroke-width": .8 });
+  const cap = S("g", { class: "face" }, g);
+  box(cap, 0, 1.4, 21, 51, 2, { fill: "#000", opacity: .6 }); box(cap, 0, 0, 19, 49, 1.6, { fill: "url(#g-metal)", stroke: "#0a0a0c", "stroke-width": .7 }); L(cap, 0, -24, 0, 24, 2.4, "#fff");
+  slider(g, { x, y, len, horiz: true, cap, half: 12, keys: [[0x6017, 0]], range: [0, 1], def: .5, name: "Crossfader" });
+}
+// cursore del tempo: in alto rallenta (−), in basso accelera (+)
+function tempoFader(x, ch) {
+  const y = 1010.5, len = 224, g = S("g", {}, svg);
+  box(g, x, 1010.5, 51, 285, 7, { fill: C.well, stroke: "#55555d", "stroke-width": 1.2 }); box(g, x, 1010.5, 45, 279, 5, { fill: "#101013" });
+  for (let i = 0; i <= 40; i++) { const yy = y - len / 2 + i * len / 40, big = i % 5 === 0, w = i % 20 ? .7 : 1.3, a = big ? 18 : 15; L(g, x - a, yy, x - 4, yy, w, big ? C.text : "#6a6a74"); L(g, x + 4, yy, x + a, yy, w, big ? C.text : "#6a6a74"); }
+  box(g, x, y, 5, len + 14, 1, { fill: "#000", stroke: "#26262b", "stroke-width": .8 });
+  T(g, x, 1141, "TEMPO", 8);
+  for (let i = 0; i <= 16; i++) if (i !== 8) disc(svg, x - 33.5, y - len / 2 + i * len / 16, .8, C.dim);
+  T(svg, x - 33.5, y - len / 2 - 8, "–", 9); T(svg, x - 33.5, y, "0", 7.4); T(svg, x - 33.5, y + len / 2 + 8, "+", 9);
+  const cap = S("g", { class: "face" }, g);
+  box(cap, 0, 1.6, 41, 47, 3, { fill: "#000", opacity: .6 }); box(cap, 0, 0, 39, 45, 2.6, { fill: "url(#g-cap)", stroke: "#0a0a0c", "stroke-width": .8 });
+  for (let i = -3; i <= 3; i++) if (i) L(cap, -17, i * 5.8, 17, i * 5.8, 1, "#1d1d21"); L(cap, -19, 0, 19, 0, 2, "#fff");
+  slider(g, { x, y, len, cap, half: 24, keys: [[0x4109, ch]], range: [-1, 1], def: 0, name: `TEMPO deck ${ch}` });
+}
+
+// pad gommoso: bordo e riempimento del colore che dice il firmware (RGB)
+function pad(x, y, n, ch) {
+  const g = S("g", {}, svg), s = 55;
+  box(g, x, y, s + 5, s + 5, 5, { fill: C.well, stroke: "#2c2c31", "stroke-width": .8 });
+  box(g, x, y, s, s, 4, { class: "face", fill: "#161619", stroke: "#4a4a52", "stroke-width": 1 });
+  lamp(17 + n, ch, box(g, x, y, s - 3, s - 3, 3.4), "#fff", "fill", [.2, .04]);
+  lamp(17 + n, ch, halo(g, q => box(q, x, y, s - 3, s - 3, 3.4), 2.2), "#fff", "stroke", [1, .62]);
+  pressable(g, [[0x4116 + n, ch]], `PAD ${n} deck ${ch}`);
+}
+
+// ---------------------------------------------------------------- il jog
+// Corona girevole con le conche per le dita, piatto, display centrale. Piatto = tocco (scratch in VINYL), corona = pitch bend.
+const jogs = {}; let jogAdjust = [0, .5, .5];
+function spinLayer(cx, cy, r, cls = "") {   // livello HTML a parte che ruota su se stesso
+  const e = S("svg", { class: "spin " + cls, viewBox: `${-r} ${-r} ${2 * r} ${2 * r}` });
+  Object.assign(e.style, { left: px(cx - r) + "px", top: py(cy - r) + "px", width: 2 * r * U + "px", height: 2 * r * U + "px" });
+  $("#backdrop").before(e); return e;
+}
+function jog(cx, cy, ch) {
+  const R = 185, RP = 146, g = S("g", {}, svg);
+  for (const s of [-1, 1]) {   // − REV a sinistra, + FWD a destra
+    const a0 = 180 + s * 48, a1 = 180 + s * 39, rr = R + 7, [x0, y0] = polar(cx, cy, rr, a0), [x1, y1] = polar(cx, cy, rr, a1), t = polar(cx, cy, rr, a1 - s * 3.4);
+    P(g, `M${x0},${y0} A${rr},${rr} 0 0 ${s > 0 ? 0 : 1} ${x1},${y1}`, { stroke: C.text });
+    P(g, `M${t}L${polar(cx, cy, rr - 2.4, a1 + s * .4)}L${polar(cx, cy, rr + 2.4, a1 + s * .4)}Z`, { fill: C.text, stroke: "none" });   // punta in basso
+  }
+  T(g, cx - 141.5, 929, "–", 9); T(g, cx - 141.5, 938, "REV", 7.6); T(g, cx + 140.5, 929, "+", 9); T(g, cx + 140.5, 938, "FWD", 7.6);
+  disc(g, cx, cy + 3, R + 3, "#000", { opacity: .5 });
+  disc(g, cx, cy, R, "#0b0b0d", { stroke: "#54545c", "stroke-width": 1.4 }); ring(g, cx, cy, R - 3.4, .8, "#2c2c31");
+  // piatto con i solchi e due riflessi fermi
+  disc(g, cx, cy, RP, "url(#g-platter)"); for (let r = 78; r < RP - 4; r += 5) ring(g, cx, cy, r, .7, r % 10 ? "#1f1f23" : "#111113");
+  for (const [a, w, o] of [[-24, 15, .05], [-6, 5, .06], [156, 15, .05], [174, 5, .06]]) {
+    const p = polar(cx, cy, RP - 1, a - w), q = polar(cx, cy, RP - 1, a + w); P(g, `M${cx},${cy} L${p} A${RP - 1},${RP - 1} 0 0 1 ${q} Z`, { fill: "#fff", stroke: "none", opacity: o }); }
+  ring(g, cx, cy, RP, 1.4, "#5c5c64");
+  const touchRing = halo(g, q => S("circle", { cx, cy, r: RP - 1.5 }, q), 1.6); touchRing.setAttribute("stroke", "#3fb6ff"); touchRing.style.opacity = 0;
+  // la corona che gira
+  const spin = spinLayer(cx, cy, R - 4), rm = (RP + R - 4) / 2;
+  P(spin, `M0,${-(R - 5)} A${R - 5},${R - 5} 0 1 1 -.01,${-(R - 5)} Z M0,${-RP - 1} A${RP + 1},${RP + 1} 0 1 0 .01,${-RP - 1} Z`, { fill: "#1c1c20", stroke: "#47474e", "stroke-width": .8, "fill-rule": "evenodd" });
+  for (let i = 0; i < 20; i++) {
+    const a = i * 18, [ox, oy] = polar(0, 0, rm, a), t = `rotate(${a} ${ox} ${oy})`;
+    S("ellipse", { cx: ox, cy: oy, rx: 17, ry: 10.6, transform: t, fill: "#121215", stroke: "#34343a", "stroke-width": 1 }, spin);
+    S("ellipse", { cx: ox, cy: oy, rx: 13.6, ry: 7.8, transform: t, fill: "#19191d" }, spin);
+    for (const [d, r] of [[0, rm + 9], [-1.8, rm], [1.8, rm], [0, rm - 9]]) disc(spin, ...polar(0, 0, r, a + 9 + d), 1.15, "#34343a");
+  }
+  // display: scritte accese dalle spie del deck, corona bianca che gira quando il brano suona
+  const RD = 74, d = S("g", { class: "jd" }, g);
+  disc(d, cx, cy, RD, "#040405", { stroke: "#26262b", "stroke-width": 1.4 });
+  const id = "jc" + ch; disc(S("clipPath", { id }, defs), cx, cy, 60, "#fff");
+  box(S("g", { "clip-path": `url(#${id})` }, d), cx, cy, 124, 49, 0, { fill: "#1c6fc4" }); disc(d, cx, cy, 46, "#040405");
+  disc(d, cx, cy, 32, "#17171b"); disc(d, cx, cy, 31, "#1d1d22", { stroke: "#3a3a42", "stroke-width": .8 }); T(d, cx, cy - 5, "DECK", 6, "middle", { fill: "#7a7a84" }); T(d, cx, cy + 6, ch, 14, "middle", { fill: "#a4a4ae", "font-weight": 700 });
+  // copertina del brano caricato, ferma, dentro la corona bianca: e' quella che il firmware manda al display del jog
+  const RA = 32.5; disc(S("clipPath", { id: "ja" + ch }, defs), cx, cy, RA, "#fff");
+  const cover = S("image", { x: cx - RA, y: cy - RA, width: 2 * RA, height: 2 * RA, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#ja${ch})` }, d); cover.style.display = "none"; let coverMark = "";
+  const mark = spinLayer(cx, cy, 45, "jm"), circ = 2 * Math.PI * 38.5;
+  S("circle", { cx: 0, cy: 0, r: 38.5, fill: "none", stroke: "#f2f2f2", "stroke-width": 9, "stroke-dasharray": `${circ * .965} ${circ * .035}`, transform: "rotate(-83.7)" }, mark);
+  const rt = 60.5, rb = 66;
+  S("path", { id: "jt" + ch, d: `M${cx - rt},${cy} A${rt},${rt} 0 0 1 ${cx + rt},${cy}` }, defs); S("path", { id: "jb" + ch, d: `M${cx - rb},${cy} A${rb},${rb} 0 0 0 ${cx + rb},${cy}` }, defs);
+  const curved = (path, txt, at, col, lampId, lampCol) => {
+    const mk = o => { const t = S("text", { "font-size": 7.4, "font-weight": 700, "letter-spacing": ".03em", ...o }, d);
+      S("textPath", { href: `#${path}${ch}`, startOffset: at + "%", "text-anchor": "middle" }, t).textContent = txt; return t; };
+    mk({ fill: col }); if (lampId) lamp(lampId, ch, mk({}), lampCol, "fill", [1, 1]); };
+  curved("jt", "SLIP", 21, "#3c3c43", 11, C.red); curved("jt", "MODE", 50, "#a0a0aa"); curved("jt", "VINYL", 79, "#3c3c43", 3, "#4d9dff");
+  curved("jb", "SYNC", 18, "#3c3c43", 4, "#fff"); curved("jb", "BEAT SYNC", 50, "#a0a0aa"); curved("jb", "MASTER", 82, "#3c3c43", 5, C.orange);
+  for (const s of [-1, 1]) for (const [r, a0, a1] of [[62.5, 15, 34], [62.5, 146, 157]]) {
+    const p = polar(cx, cy, r, s * a0), q = polar(cx, cy, r, s * a1); P(d, `M${p} A${r},${r} 0 0 ${s > 0 ? 1 : 0} ${q}`, { stroke: "#6a6a74", "stroke-width": .9 }); }
+
+  // Il firmware vuole la velocita' del piatto (vedi Jog in rx3_web.py): 200 gradi al secondo = 1,0, cioe' un giro in 1,8 s
+  // come un disco a 33 1/3 giri; orario = avanti. Si misura sugli ultimi 24 ms di movimento e si manda a ogni movimento;
+  // quando la mano si ferma un solo 0 (piatto tenuto fermo = brano fermo, se toccato).
+  const WIN = 24, moves = []; let sentZero = true, angle = 0, disp = 0, last = null, top = false, coast = 0, t0 = 0;
+  const sendSpeed = speed => { post("/api/jog", { ch, speed }, "j" + ch); sentZero = speed === 0; };
+  const speedNow = () => { const now = performance.now(); while (moves.length && now - moves[0][0] > WIN) t0 = moves.shift()[0];
+    if (!moves.length) return 0;
+    return clamp(moves.reduce((s, m) => s + m[1], 0) / Math.max(8, now - Math.max(t0, now - WIN - 8)) * 5, -20, 20); };
+  const tell = () => { const v = speedNow(); if (Math.abs(v) > .002) sendSpeed(+v.toFixed(3)); else if (!sentZero) sendSpeed(0); };
+  setInterval(tell, 12);
+  const show = () => { spin.style.transform = `rotate(${angle}deg)`; mark.style.transform = `rotate(${angle + disp}deg)`; };
+  const turn = deg => { const now = performance.now(); if (!moves.length) t0 = now - 8; angle += deg; moves.push([now, deg]); show(); tell(); };
+  // step: ogni fotogramma. In play la corona bianca gira a 33 1/3 giri (al contrario in REV); lasciato in corsa, il jog
+  // rallenta da solo: tanto con JOG ADJUST su LIGHT, quasi subito su HEAVY.
+  jogs[ch] = { playing: false, dir: 1, art(mark) {     // si cambia solo a immagine pronta, cosi' non lampeggia
+    if (mark === coverMark) return; coverMark = mark; if (!mark) { cover.style.display = "none"; return; }
+    const im = new Image(), src = `/api/art?deck=${ch}&v=${mark}`; im.src = src;
+    im.decode().then(() => { if (mark === coverMark) { cover.setAttribute("href", src); cover.style.display = ""; } }, () => { if (mark === coverMark) cover.style.display = "none"; }); }, step(dt) {
+    if (coast) { turn(coast * dt * .2); coast *= Math.exp(-dt / (40 + 460 * (1 - jogAdjust[ch]) ** 2)); if (Math.abs(coast) < .03) coast = 0; }
+    if (this.playing && last === null) { disp = (disp + this.dir * dt * .2) % 360; show(); } } };
+  const ang = e => { const q = sp(e); return { a: Math.atan2(q.y - cy, q.x - cx) * 180 / Math.PI, d: Math.hypot(q.x - cx, q.y - cy) }; };
+  draggable(g, {
+    start: e => { const q = ang(e); if (q.d > R + 4) return false; last = q.a; top = q.d < RP; coast = 0; moves.length = 0;
+      if (top) { press([[0x4306, ch]], 0); touchRing.style.opacity = 1; } },
+    move: e => { const q = ang(e); let dd = q.a - last; if (dd > 180) dd -= 360; if (dd < -180) dd += 360; last = q.a; turn(dd); },
+    end: () => { const v = speedNow(); last = null; moves.length = 0; coast = Math.abs(v) > .25 ? v : 0;
+      if (!coast && !sentZero) sendSpeed(0);
+      if (top) { press([[0x4306, ch]], 2); touchRing.style.opacity = 0; } top = false; } });
+  onWheel(g, d => turn(d * -12));
+  controls.push({ name: `JOG deck ${ch}`, kind: "jog", g, keys: [[0x4305, ch], [0x4306, ch]], x: cx, y: cy });
+}
+
+// ================================================================ il mobile
+box(svg, 895, 765, 1636, 852, 12, { fill: "#000", opacity: .5 });
+S("path", { d: "M92,340 H616 V318 H1176 V340 H1698 Q1708,340 1708,350 V1172 Q1708,1183 1697,1183 H93 Q82,1183 82,1172 V350 Q82,340 92,340 Z", fill: "url(#g-body)", stroke: "#5a5a62", "stroke-width": 1.4 }, svg);
+S("path", { d: "M92,340 H616 V318 H1176 V340 H1698 Q1708,340 1708,350 V1172 Q1708,1183 1697,1183 H93 Q82,1183 82,1172 V350 Q82,340 92,340 Z", fill: "url(#p-brush)" }, svg);
+S("rect", { x: 88, y: 346, width: 528, height: 142, rx: 4, fill: "url(#g-gloss)", stroke: "#2c2c31" }, svg);        // MIC
+S("rect", { x: 1176, y: 346, width: 526, height: 142, rx: 4, fill: "url(#g-gloss)", stroke: "#2c2c31" }, svg);      // USB
+S("rect", { x: 652, y: 520, width: 491, height: 657, rx: 3, fill: "url(#g-gloss)", stroke: "#34343a" }, svg);      // mixer
+for (const [a, b] of [[82, 652], [1143, 1708]]) { L(svg, a, 490, b, 490, 1.2, "#4a4a52"); L(svg, a, 491.6, b, 491.6, 1, "#000"); }
+L(svg, 90, 1177.5, 1700, 1177.5, 1, "#3a3a42");
+
+// ================================================================ i deck (identici, il destro spostato di 1049)
+function deck(ox, ch) {
+  const X = x => ox + x, k = (...ks) => ks.map(v => [v, ch]), n = t => `${t} deck ${ch}`;
+  // loop, richiamo dei punti, DELETE e MEMORY
+  T(svg, X(190), 502, "•IN / —\u20094BEAT", 7.8); T(svg, X(247), 502, "OUT", 7.8); T(svg, X(315), 508, "RELOOP/EXIT", 7.8);
+  L(svg, X(212), 529, X(225), 529); L(svg, X(269), 529, X(300), 529); T(svg, X(284.5), 522, "LOOP", 7.8);
+  roundKey({ x: X(190), y: 529, R: 19.5, face: .76, fill: "#4a2f0c", keys: k(0x410c), name: n("LOOP IN / 4BEAT"), lamp: { id: 7, color: C.orange, mode: "face" } });
+  roundKey({ x: X(247), y: 529, R: 19.5, face: .76, fill: "#4a2f0c", keys: k(0x410d), name: n("LOOP OUT"), lamp: { id: 8, color: C.orange, mode: "face" } });
+  roundKey({ x: X(315), y: 529.5, R: 14, keys: k(0x410e), name: n("RELOOP/EXIT"), lamp: { id: 9, color: C.orange } });
+  tag(svg, X(190), 559, "IN ADJUST"); tag(svg, X(247), 559, "OUT ADJUST");
+  T(svg, X(438), 508, "CUE/LOOP", 7.8); T(svg, X(438), 522, "CALL", 7.8); L(svg, X(426), 529, X(449), 529);
+  roundKey({ x: X(414), y: 529, R: 10, face: .8, keys: k(0x4323), name: n("CUE/LOOP CALL ◀ (loop 1/2X)"), icon: "left", size: 5.6 });
+  roundKey({ x: X(461.5), y: 529, R: 10, face: .8, keys: k(0x4322), name: n("CUE/LOOP CALL ▶ (loop 2X)"), icon: "right", size: 5.6 });
+  T(svg, X(414), 546.5, "1/2X", 7); tag(svg, X(438), 546.5, "LOOP"); T(svg, X(461.5), 546.5, "2X", 7);
+  L(svg, X(474), 529, X(497), 529); L(svg, X(531), 529, X(546), 529);
+  T(svg, X(514), 508, "DELETE", 7.8); roundKey({ x: X(514), y: 529, R: 14, keys: k(0x4124), name: n("DELETE") });
+  T(svg, X(558.5), 508, "MEMORY", 7.8); roundKey({ x: X(558.5), y: 529, R: 10, face: .84, keys: k(0x4125), name: n("MEMORY") });
+  // SLIP, QUANTIZE, JOG ADJUST, VINYL SPEED ADJ.
+  T(svg, X(143), 580, "SLIP", 7.8); roundKey({ x: X(143), y: 601, R: 13, keys: k(0x4110), name: n("SLIP"), lamp: { id: 11, color: C.led } });
+  T(svg, X(202), 580, "QUANTIZE", 7.8); roundKey({ x: X(202), y: 601, R: 13, keys: k(0x410b), name: n("QUANTIZE"), lamp: { id: 12, color: C.led } });
+  T(svg, X(517), 572, "JOG ADJUST", 7.8);
+  knob({ x: X(517), y: 601, type: "small", def: .5, name: n("JOG ADJUST"), ends: ["LIGHT", "HEAVY"], endX: 16, endY: 6.6, onSet: v => jogAdjust[ch] = v });
+  T(svg, X(600), 576, "VINYL SPEED ADJ.\nON / OFF", 7.6); roundKey({ x: X(600), y: 601, R: 13, keys: k(0x4121), name: n("VINYL SPEED ADJ."), lamp: { id: 13, color: C.led } });
+  // colonna sinistra: DIRECTION, ricerca, SHIFT
+  T(svg, X(143.5), 637, "DIRECTION", 7.8);
+  rectKey({ x: X(143.5), y: 661, w: 47, h: 32, legend: "REV", size: 8.4, legendCol: "#a83a3e", keys: k(0x410f), name: n("DIRECTION REV"), lamp: { id: 10, color: "#ff4a4e", legend: "#2a0507" } });
+  for (const [y, t, a, b, ka, kb] of [[741, "TRACK SEARCH", "prev", "next", 0x4215, 0x4214], [807, "SEARCH", "rew", "ffw", 0x4120, 0x411f]]) {
+    T(svg, X(143.5), y - 26, t, 7.8); box(svg, X(143.5), y, 77, 36, 18, { fill: C.well, stroke: "#5a5a62", "stroke-width": 1.2 });
+    [[124, a, ka, "◀◀"], [163, b, kb, "▶▶"]].forEach(([x, ic, key, s]) => { const g = S("g", {}, svg);
+      disc(g, X(x), y, 15.4, "url(#g-metal)", { class: "face", stroke: "#0a0a0c", "stroke-width": 1 }); icon(g, ic, X(x), y, ic === a && a === "prev" || ic === "next" ? 6 : 6.6); pressable(g, k(key), n(`${t} ${s}`)); });
+  }
+  rectKey({ x: X(143.5), y: 890, w: 47, h: 28, legend: "SHIFT", size: 7.6, outline: 28, keys: k(0x4103), name: n("SHIFT"), custom: g => shiftKey(g, ch) });
+  // CUE e PLAY/PAUSE
+  const big = (y, key, name, lampId, col, draw) => { const g = S("g", {}, svg), x = X(158);
+    disc(g, x, y, 42.5, C.well, { stroke: "#3c3c43" }); ring(g, x, y, 38, 4.4, "#2c2c31");
+    disc(g, x, y, 34, "url(#g-metal)", { class: "face", stroke: "#0a0a0c", "stroke-width": 1.2 }); draw(g, x, y);
+    lamp(lampId, ch, halo(g, q => S("circle", { cx: x, cy: y, r: 38 }, q), 4), col, "stroke"); pressable(g, k(key), n(name)); };
+  big(1003, 0x4102, "CUE", 2, "#ff8c1a", (g, x, y) => T(g, x, y, "CUE", 11.5, "middle", { fill: C.white }));
+  T(svg, X(158), 1056, "PLAY/PAUSE", 7.8);
+  big(1106, 0x4101, "PLAY/PAUSE", 1, C.green, (g, x, y) => icon(g, "play", x, y, 9));
+  if (ch === 1) { T(svg, 191, 1170.5, "PHONES", 6.6); P(svg, "M209,1170.5 h8 v6", { stroke: C.text }); }
+  jog(X(372.5), 774, ch);
+  // colonna destra: JOG MODE, BEAT SYNC, TEMPO, MASTER TEMPO, cursore
+  T(svg, X(600), 637, "JOG MODE", 7.8);
+  rectKey({ x: X(600), y: 661, w: 47, h: 32, legend: "VINYL", size: 7.6, keys: k(0x4104), name: n("JOG MODE VINYL"), lamp: { id: 3, color: C.vinyl, mode: "frame" } });
+  T(svg, X(600), 698, "BEAT SYNC", 7.8); box(svg, X(600), 722, 68, 34, 3, { fill: C.well, stroke: "#5a5a62", "stroke-width": 1.1 });
+  rectKey({ x: X(582.5), y: 722, w: 29, h: 28, legend: "SYNC", size: 6.6, keys: k(0x4112), name: n("BEAT SYNC"), lamp: { id: 4, color: "#ffffff", mode: "frame" } });
+  rectKey({ x: X(618), y: 722, w: 29, h: 28, legend: "MASTER", size: 5.7, keys: k(0x4111), name: n("SYNC MASTER"), lamp: { id: 5, color: C.orange, mode: "frame" } });
+  P(svg, `M${X(570)},740 v7 h4`); T(svg, X(606), 747, "—INST.DOUBLES", 6.6);
+  T(svg, X(600), 768, "TEMPO", 7.8); T(svg, X(600), 777, "±6/±10/±16/WIDE", 5.8);
+  roundKey({ x: X(600), y: 791.5, R: 9, face: .84, keys: k(0x4107), name: n("TEMPO: escursione") });
+  T(svg, X(600), 820.5, "MASTER\nTEMPO", 7.8); roundKey({ x: X(600), y: 841.5, R: 9, keys: k(0x4108), name: n("MASTER TEMPO"), lamp: { id: 6, color: C.led } });
+  tempoFader(X(600.5), ch);
+  // PAD MODE e pad
+  heading(svg, X(372), 975, "PAD MODE", X(233), X(511), 7.8); T(svg, X(268), 985.5, "—CALL", 6.6);
+  [["HOT CUE", 0x4113, 14, "#ffffff", "GATE CUE"], ["BEAT LOOP", 0x4114, 15, C.orange, "BEAT LOOP 2"], ["SLIP LOOP", 0x4115, 16, "#3f7bff", "RELEASE FX"], ["BEAT JUMP", 0x4116, 17, "#ff4040", "BEAT JUMP 2"]]
+    .forEach(([t, key, id, c, t2], i) => { const x = X([271, 338, 406, 472][i]);
+      rectKey({ x, y: 998, w: 56, h: 16, legend: t, size: 6.8, rx: 1.6, keys: k(key), name: n(t), lamp: { id, color: c, mode: "frame", ops: [1, .6] } }); tag(svg, x, 1014.5, t2, true, 5.8, "shf" + ch); });
+  for (let i = 0; i < 8; i++) pad(X([271, 338, 406, 472][i % 4]), i < 4 ? 1056 : 1120, i + 1, ch);
+  P(svg, `M${X(233)},1153 v11 h${333 - 233}`); P(svg, `M${X(511)},1153 v11 h${411 - 511}`);
+  T(svg, X(371), 1164, "HOT CUE", 7.4, "end"); tag(svg, X(390), 1164, "DELETE", false, 6.4, "shf" + ch);
+}
+deck(0, 1); deck(1049, 2);
+
+// ================================================================ fascia MIC
+heading(svg, 348, 369, "MIC", 164, 533); 
+// pulsante di accensione, come nella foto ufficiale: un tasto sul bordo posteriore fra due alette, e la stampa sopra MIC che lo indica.
+// Si preme anche dal simbolo. La console vera non ha una spia di accensione.
+const pwr = S("g", { id: "pwr", class: "ctl", role: "switch", tabindex: 0, "aria-label": "Console power", "aria-checked": true }, svg), pwrTip = S("title", {}, pwr);
+{ S("rect", { x: 300, y: 318, width: 80, height: 21.4 }, S("clipPath", { id: "pwr-cut" }, svg));                      // la parte del tasto dentro il mobile non si vede
+  const back = S("g", { "clip-path": "url(#pwr-cut)" }, pwr), key = S("g", { class: "key" }, back);
+  S("rect", { class: "rim", x: 321.4, y: 333, width: 32.4, height: 14, rx: 1, fill: "#46464c", stroke: "#050506", "stroke-width": 1.2 }, key);
+  S("rect", { class: "face", x: 322.4, y: 333.8, width: 30.2, height: 12, fill: "#46464c" }, key);
+  L(key, 322.4, 334.3, 352.6, 334.3, 1, "#66666e"); L(key, 323, 334, 323, 345, 1.1, "#7c7c84"); L(key, 352.3, 334.8, 352.3, 345, .9, "#2c2c31");
+  for (const x of [316, 357]) { S("rect", { x: x + .4, y: 333, width: 3.4, height: 12, rx: .6, fill: "#34343a", stroke: "#6e6e76", "stroke-width": .8 }, back); }
+  S("rect", { x: 308, y: 324, width: 60, height: 38, fill: "transparent" }, pwr);
+  P(pwr, "M315.9,351.6 a4,4 0 1 0 5,0 M318.4,349.8 v5", { stroke: C.text, "stroke-width": 1.1 }); P(pwr, "M325.8,355 H338", { stroke: C.dim, "stroke-width": 1.4 }); P(pwr, "M338,346.2 V355.7", { stroke: C.white, "stroke-width": 2.2 });
+  for (const ev of ["pointerdown", "pointerup", "pointerleave", "pointercancel"]) pwr.addEventListener(ev, e => pwr.classList.toggle("down", ev === "pointerdown" && !e.button)); }
+slide({ x: 197.5, y: 422, w: 38, items: [[0, "OFF"], [1, "ON"], [2, "TALK OVER"]], key: 0x0814, name: "MIC" });
+for (const [t, x, y] of [["OFF", 175, 400], ["ON", 197.5, 397], ["TALK\nOVER", 217, 396]]) T(svg, x, y, t, t.length > 4 ? 6 : 6.8);
+for (const i of [-1, 0, 1]) disc(svg, 197.5 + i * 8, 408.5, 1, C.text);
+P(svg, "M175,404.5 v3 h10 M218,403.5 v4 h-9", { stroke: C.dim, "stroke-width": .8 });
+disc(svg, 230.5, 389, 2.2, "#4a171b"); lamp(58, 1, [disc(svg, 230.5, 389, 5, C.led, { "fill-opacity": .25 }), disc(svg, 230.5, 389, 2.2, C.led)], C.led);
+heading(svg, 338, 386, "EQ", 280, 396, 7.8); P(svg, "M280,386 v5 M396,386 v5");
+knob({ x: 304, y: 423, type: "dark", keys: [[0x0816, 0]], name: "MIC EQ LOW", ends: ["–12", "+12"] }); T(svg, 304, 396, "LOW", 7);
+knob({ x: 371, y: 423, type: "dark", keys: [[0x0815, 0]], name: "MIC EQ HI", ends: ["–12", "+12"] }); T(svg, 371, 396, "HI", 7);
+heading(svg, 472, 384, "LEVEL", 414, 530, 7.8);
+for (const [i, x] of [[1, 439], [2, 506]]) { T(svg, x, 396, "MIC " + i, 7);
+  knob({ x, y: 423, type: "dark", def: 0, name: `MIC ${i} LEVEL`, note: "on the console it acts before the firmware: there is no microphone here", ends: ["–∞", "0"], onSet() {} }); }
+
+// ================================================================ fascia USB e MASTER REC
+logo(svg, "rekordbox", 1354, 390.5, 100, C.white, "rekordbox"); logo(svg, "serato", 1354, 417, 59, C.white, "serato");
+T(svg, 1354, 443, "MP3 ⁄ AAC ⁄ WAV ⁄ AIFF ⁄ FLAC", 8, "middle", { "font-style": "italic", "font-weight": 700, textLength: 97, lengthAdjust: "spacingAndGlyphs" });
+const usbSlots = {}, usbState = {}, usbLed = {}, usbStops = {};
+// USB STOP, come sulla console vera: tenendolo premuto il firmware chiude l'unita', la spia lampeggia e poi si spegne. Allora si puo'
+// tirare fuori la chiavetta: qui esce da sola. Rilasciato prima, la spia torna fissa e non succede nulla.
+function usbStop(slot, g) {
+  const down = () => g.classList.contains("down");
+  const s = usbStops[slot] = { armed: false, lit: false, t0: 0, check() {          // a ogni cambio della spia, e 2 secondi dopo la pressione
+    const led = usbLed[slot] || 0; if (!s.armed) return;
+    if (!usbState[slot]?.inserted || !powered || !down() && led === 1) s.armed = false;
+    else if (led) s.lit = true; else if (s.lit || down() && performance.now() - s.t0 >= 2000) { s.armed = false; ejectUsb(slot); } } };
+  g.addEventListener("pointerdown", () => { if (s.armed || !down() || !ready) return; Object.assign(s, { armed: true, lit: !!usbLed[slot], t0: performance.now() }); setTimeout(s.check, 2050); });
+  // rilasciato: se la spia non lampeggia piu', o non c'era, era solo un tocco. Se lampeggia il firmware sta gia' chiudendo l'unita'
+  const up = () => setTimeout(() => { if (!down() && usbLed[slot] !== 2) s.armed = false; }, 400);
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, up);
+}
+function usbSlot(x, slot) {
+  T(svg, x + 7.5, 358, "USB " + slot, 8); logo(svg, "usb", x - 14.5, 358, 13.6, C.text); T(svg, x - 8, 367.4, "5V", 6.2, "end"); T(svg, x + 9, 367.4, "1A", 6.2, "start");
+  L(svg, x - 6, 366, x + 6, 366, .9, C.text); L(svg, x - 6, 368.6, x + 6, 368.6, .9, C.text, { "stroke-dasharray": "2.8 1.8" });
+  // la porta della foto: cornice chiara, sportellino con l'incavo per il dito. La chiavetta entra dritta: da sopra si vede il fondo
+  const g = S("g", { class: "ctl port", role: "button", tabindex: 0 }, svg), title = S("title", {}, g), y = 395.8;
+  box(g, x, y, 53, 49, 3, { fill: "transparent" }); box(g, x, y, 45.4, 41.6, 1.8, { class: "rim", fill: "#040405", stroke: "#4f4f56", "stroke-width": 2.2 });
+  const flap = S("g", { class: "flap" }, g); box(flap, x, 377.6, 40, 2.6, .4, { fill: "#1d1d20" });
+  box(flap, x, 394.3, 39.4, 29.4, 1, { class: "face", fill: "#29292c", stroke: "#1a1a1d", "stroke-width": .8 }); L(flap, x - 19, 380.1, x + 19, 380.1, .8, "#3a3a3f");
+  P(flap, `M${x - 9.4},409 a9.4,6.2 0 0 1 18.8,0 Z`, { fill: "#0e0e10", stroke: "none" }); P(flap, `M${x - 7.6},407.4 a8.4,5.2 0 0 1 8,-4`, { stroke: "#77777f", "stroke-width": 1.6, "stroke-linecap": "round", opacity: .8 });
+  const stick = S("g", { class: "stick" }, g); box(stick, x + 1.5, y + 3.4, 38, 20, 4, { fill: "#000", opacity: .75 });
+  box(stick, x, y, 37, 18.6, 3.6, { class: "face", fill: "url(#g-stick)", stroke: "#e2e2e8", "stroke-width": .8 }); box(stick, x, y, 30, 12, 2.2, { fill: "#2b2b30", stroke: "#77777f", "stroke-width": .7 }); L(stick, x - 12.5, y - 4.2, x + 12.5, y - 4.2, .8, "#55555d");
+  g.addEventListener("click", e => { e.stopPropagation(); usePort(slot); if (e.detail) g.blur(); });
+  g.addEventListener("keydown", e => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat && usePort(slot)) $("#drives .drive:not(:disabled)")?.focus(); });
+  usbSlots[slot] = { x, y, there: false, set(on, text) { this.there = on; g.classList.toggle("in", on); const say = `USB ${slot}: ${text}`; if (title.textContent !== say) { title.textContent = say; g.setAttribute("aria-label", say); } } };
+  usbSlots[slot].set(false, "vuota");
+  // spia della presa: lampeggia mentre legge o suona, fissa se pronta
+  L(svg, x - 10, 429, x + 10, 429, 2.2, "#4a171b"); lamp(49, slot, halo(svg, q => S("path", { d: `M${x - 10},429 H${x + 10}` }, q), 2), C.led, "stroke");
+  T(svg, x, 441, "—USB STOP", 7.4); usbStop(slot, roundKey({ x, y: 460, R: 9.6, face: .84, keys: [[0x8002, slot]], name: `USB STOP ${slot}: hold to eject the drive` }));
+}
+usbSlot(1467, 1); usbSlot(1564, 2);
+L(svg, 1590, 395.5, 1635, 395.5); L(svg, 1648, 420, 1648, 434);
+T(svg, 1648, 377, "MASTER REC", 7.8); roundKey({ x: 1648, y: 395.5, R: 9.6, keys: [[0x0401, 0]], name: "MASTER REC", lamp: { id: 56, color: C.led } }); tag(svg, 1648, 413.5, "WAKE UP");
+T(svg, 1648, 441, "TRACK MARK", 7.8); roundKey({ x: 1648, y: 460, R: 9.6, face: .84, keys: [[0x0402, 0]], name: "TRACK MARK" });
+
+// ================================================================ schermo e browser
+S("path", { d: "M1172,212 L1257,227 Q1266,229 1266,238 V460 Q1266,472 1254,475 L1172,489 Z", fill: "url(#g-hous)", stroke: "#4c4c54", "stroke-width": 1.2 }, svg);
+S("path", { d: "M616,140 Q616,131 625,131 H1167 Q1176,131 1176,140 V529 H616 Z", fill: "url(#g-hous)", stroke: "#5a5a62", "stroke-width": 1.4 }, svg);
+L(svg, 618, 154, 1174, 154, 1, "#34343a");
+logo(S("g", { transform: "rotate(180 896 143)" }, svg), "pioneer", 896, 143, 80, "#c4c4cc", "Pioneer DJ");
+[["SOURCE", 0x201, 34], ["BROWSE", 0x202, 35], ["TAG LIST", 0x203, 36], ["PLAYLIST", 0x204, 37], ["SEARCH", 0x205, 38], ["MENU", 0x206, 39]].forEach(([t, key, id], i) => {
+  const mid = i > 0 && i < 5; rectKey({ x: 694 + i * 80.8, y: 175, w: 68, h: 19, legend: t, size: 7.2, legendCol: mid ? "#3c6fe0" : C.text, keys: [[key, 0]], name: t === "MENU" ? "MENU (a lungo: UTILITY)" : t,
+    lamp: { id, color: mid ? "#5b9bff" : "#ffffff", mode: "frame" } }); });
+T(svg, 694 + 5 * 80.8, 160, "—UTILITY", 7.2);
+const LCD = { x: 636, y: 194, w: 520, h: 325 };
+box(svg, LCD.x + LCD.w / 2, LCD.y + LCD.h / 2, LCD.w + 10, LCD.h + 10, 3, { fill: "#000", stroke: "#34343a", "stroke-width": 1.2 });
+
+box(svg, 1209, 335.5, 78, 178, 14, { fill: C.well, stroke: "#4a4a52", "stroke-width": 1.1 });
+const nav = (x, y, legend, ty, key, name, size = 6.4) => { const g = S("g", {}, svg); box(g, x, y, 35, 54, 8, { class: "face", fill: "url(#g-key)", stroke: "#3c3c43", "stroke-width": .9 }); T(g, x, ty, legend, size, "middle", { "font-weight": 700 }); pressable(g, [[key, 0]], name); };
+nav(1190, 276, "BACK", 265, 0x420d, "BACK"); P(svg, "M1180,277.5 Q1190,272.5 1201,271", { stroke: "#5a5a62", "stroke-width": 1.4, "stroke-linecap": "round", "pointer-events": "none" }); nav(1228, 276, "TAG TRACK\n/REMOVE", 265, 0x420e, "TAG TRACK / REMOVE", 5.5);
+nav(1190, 395, "•TRACK\nFILTER\n—EDIT", 405.5, 0x420f, "TRACK FILTER (a lungo: EDIT)"); nav(1228, 395, "SHORT\nCUT", 405.5, 0x0210, "SHORTCUT");
+let turnSelector = null;
+(() => {   // la manopola del browser: gira a scatti, si preme
+  const x = 1209, y = 335, g = S("g", {}, svg), keys = [[0x420c, 0]];
+  disc(g, x, y + 2, 50.6, "#000", { opacity: .6 }); disc(g, x, y, 49.6, "#17171a", { stroke: "#4a4a52", "stroke-width": 1.2 }); for (const r of [45, 40, 35]) ring(g, x, y, r, .8, "#26262b");
+  ring(g, x, y, 27.4, 3.4, "#f0f0f2"); disc(g, x, y, 24.6, "#0b0b0d");
+  const face = S("g", { class: "face" }, g), body = S("g", {}, face);
+  S("path", { d: gear(21, 23.4, 20), fill: "#2c2c31", stroke: "#0a0a0c", "stroke-width": .6 }, body); disc(body, 0, 0, 18, "url(#g-metal)"); disc(body, 0, -20, 1.2, "#e8e8ec");
+  let angle = 0, y0 = 0, moved = false; const draw = () => body.setAttribute("transform", `translate(${x} ${y}) rotate(${angle})`); draw();
+  const turn = turnSelector = d => { angle += d * 18; draw(); turnTicks(0x420c, 0, d); };
+  S("title", {}, g).textContent = "Selector: scroll or drag to move through the lists and zoom the waveforms, click to confirm"; controls.push({ name: "ROTARY", kind: "encoder", g, keys, x, y });
+  let t0 = 0, down = false;   // premuto finche' non si trascina: la pressione lunga arriva al firmware
+  const up = () => { clearTimeout(t0); if (down) { down = false; press(keys, 2); } };
+  draggable(g, { start: e => { y0 = e.clientY; moved = false; t0 = setTimeout(() => { down = true; press(keys, 0); }, 160); },
+    move: e => { const n = Math.trunc((e.clientY - y0) / K / 12); if (n && !down) { clearTimeout(t0); moved = true; turn(rotary(-n)); y0 = e.clientY; } },
+    end: () => { if (!moved && !down) { press(keys, 0); setTimeout(() => press(keys, 2), 90); } up(); } });
+  g.addEventListener("wheel", wheelTurn(turn), { passive: false });
+})();
+T(svg, 1208, 430, "LOAD", 7.8);
+for (const ch of [1, 2]) rectKey({ x: ch === 1 ? 1191 : 1225, y: 448, w: 27, h: 23, legend: ch, size: 9, keys: [[0x4311, ch]], name: `LOAD ${ch}`, lamp: { id: 29, color: "#ffffff", mode: "frame" } });
+T(svg, 1207, 465, "••INST.DOUBLES", 6.4);
+
+// ================================================================ il mixer
+const VU = {}, THR = [-24, -15, -9, -6, -3, 0, 3, 6, 9, 12, 15];
+(() => {
+  const xl = 717, xr = 1075, c1 = 817, c2 = 974.5, cm = 896;
+  // linee di separazione: due verticali e i riquadri della colonna sinistra
+  P(svg, "M666,591 H772 V779"); P(svg, "M666,783 H772 V801 M772,820 V934 H666"); P(svg, "M772,938 V1121"); P(svg, "M774,806 l5,4 l-5,4 Z", { fill: C.text, stroke: "none" });
+  P(svg, "M1126,591 H1021 V1121 M1021,659.5 H1126");
+  // interruttori degli ingressi
+  const marks = (x, y) => { for (const i of [-1, 0, 1]) disc(svg, x + i * 6.4, y, 1, C.text); };
+  for (const [x, ch] of [[xl, 1], [xr, 2]]) {
+    T(svg, x - 14, 558, "DECK" + ch, 6.8, "end"); T(svg, x, 557, "LINE", 6.8); T(svg, x + 14, 558, "PHONO", 6.8, "start"); P(svg, `M${x - 21},562 v2 h9 M${x + 21},562 v2 h-9`, { stroke: C.dim, "stroke-width": .8 }); marks(x, 564);
+    slide({ x, y: 576, w: 38, items: [[0, "DECK " + ch], [1, "LINE"], [2, "PHONO"]], key: 0x501f, ch, name: `Channel ${ch} input` });
+  }
+  T(svg, xl, 599, "AUX", 8.4); T(svg, xl, 609.5, "LINE", 6.8); T(svg, xl - 11, 617, "OFF", 6.8, "end"); T(svg, xl + 7.5, 617, "PORTABLE", 6.8, "start");
+  L(svg, xl, 613.6, xl, 619, .8, C.dim); P(svg, `M${xl - 17},621 v2 h7 M${xl + 24},621 v2 h-13`, { stroke: C.dim, "stroke-width": .8 }); marks(xl, 623);
+  slide({ x: xl, y: 635, w: 38, items: [[0, "OFF"], [1, "LINE"], [2, "PORTABLE"]], key: 0x4409, name: "AUX" });
+  box(svg, 671, 676, 11, 3, 1, { fill: "#26331a" }); lamp(57, 1, [box(svg, 671, 676, 15, 7, 3, { "fill-opacity": .25 }), box(svg, 671, 676, 11, 3, 1)], "#b6f21c"); T(svg, 679, 676, "SIGNAL", 5.4, "start");
+  T(svg, xl, 670, "TRIM", 7.8); knob({ x: xl, y: 698, type: "dark", keys: [[0x440a, 0]], name: "AUX TRIM", ends: ["–∞", "+9"], endX: 17 });
+  // SOUND COLOR FX: il pannello vero manda tasti e PARAMETER a tutti e due i canali
+  const both = key => [[key, 1], [key, 2]];
+  T(svg, xl, 830, "SOUND COLOR FX", 8.4);
+  [["SPACE", 0x50a1, 46], ["DUB\nECHO", 0x50a2, 43], ["SWEEP", 0x50a3, 42], ["NOISE", 0x50a4, 44], ["CRUSH", 0x50a5, 45], ["FILTER", 0x50a6, 41]].forEach(([t, key, id], i) =>
+    rectKey({ x: xl + (i % 3 - 1) * 38.5, y: i < 3 ? 808 : 852, w: 28, h: 22, legend: t, size: 5.9, keys: both(key), name: "SOUND COLOR FX " + t.replace("\n", " "), lamp: { id, slot: 1, color: "#ffffff", mode: "frame" } }));
+  T(svg, xl, 875.5, "PARAMETER", 7.8); knob({ x: xl, y: 904, type: "dark", keys: both(0x50a7), name: "PARAMETER", ends: ["MIN", "MAX"], endX: 18 });
+  // cuffie
+  T(svg, xl, 943, "HEADPHONES", 8.4); rectKey({ x: 678, y: 964, w: 27, h: 20, legend: "CUE", size: 7, keys: [[0x4408, 0]], name: "HEADPHONES CUE LINK", lamp: { id: 52, slot: 1, color: C.orange, mode: "frame" } }); T(svg, 678, 980.5, "LINK", 6);
+  T(svg, xl, 972.5, "MIXING", 7.8); knob({ x: xl, y: 1001, type: "dark", keys: [[0x4405, 0]], def: 0, name: "HEADPHONES MIXING", ends: ["CUE", "MASTER"], endX: 22 });
+  T(svg, xl, 1036.5, "LEVEL", 7.8); knob({ x: xl, y: 1065, type: "dark", keys: [[0x4406, 0]], name: "HEADPHONES LEVEL", ends: ["–∞", "0"], endX: 18 });
+  // canali
+  for (const [x, ch, s] of [[c1, 1, -1], [c2, 2, 1]]) {
+    const n = t => `${t} channel ${ch}`, eq = [["HI", 634.5, 0x501a], ["MID", 698, 0x501b], ["LOW", 761, 0x501c]];
+    T(svg, x, 546.5, "TRIM", 7.8); knob({ x, y: 575.5, type: "trim", keys: [[0x5019, ch]], name: n("TRIM"), ends: ["–∞", "+9"], endX: 17 });
+    eq.forEach(([t, y, key]) => { T(svg, x, y - 28.6, t, 7.8); knob({ x, y, type: "eq", keys: [[key, ch]], name: n("EQ " + t), ends: ["–26", "+6"], endX: 16.6, endY: 2 }); });
+    const bx = x + s * 33; P(svg, `M${bx - s * 7},634.5 h${s * 7} V686 M${bx},710 V761 h${-s * 7}`); T(svg, bx + s * 1.4, 698, "EQ/\nISO", 7.4);
+    T(svg, x, 797, "COLOR", 7.8); knob({ x, y: 829.5, type: "color", keys: [[0x509d, ch]], name: n("COLOR"), ends: ["LOW", "HI"], endX: 23, endY: 3.6 });
+    rectKey({ x, y: 883, w: 46, h: 21, legend: "CUE", size: 7.6, fill: "#3a2509", legendCol: "#b57a28", keys: [[0x5020, ch]], name: n("CUE"), lamp: { id: 50, slot: ch, color: C.orange } });
+    T(svg, x, 914.5, String(ch), 22, "middle", { "font-weight": 700, fill: C.white }); channelFader(x, ch, s);
+  }
+  // centro: MASTER LEVEL, VU, CUE MASTER, curva e crossfader
+  box(svg, cm, 676, 82, 308, 3, { fill: "url(#g-gloss)", stroke: "#4c4c54", "stroke-width": 1 });
+  T(svg, cm, 541.5, "MASTER\nLEVEL", 7.8); knob({ x: cm, y: 575, type: "dark", keys: [[0x4403, 0]], def: .6, name: "MASTER LEVEL", ends: ["–∞", "+5dB"], endX: 19 });
+  T(svg, cm + 21, 561, "0dB", 5.8, "start");
+  T(svg, 866, 620, "CH1", 6.6); T(svg, cm, 620, "MASTER", 6.6); T(svg, 926, 620, "CH2", 6.6);
+  T(svg, cm, 634, "CLIP", 6, "middle", { fill: "#4a171b", "font-weight": 700 }); lamp(53, 1, T(svg, cm, 634, "CLIP", 6, "middle", { "font-weight": 700 }), "#ff3434");
+  for (const [name, x, w] of [["ch1", 866, 4], ["L", 892.6, 4], ["R", 899.4, 4], ["ch2", 926, 4]]) {
+    VU[name] = { segs: [], level: 0, peak: 0, tl: 0, tp: 0, shown: -1, to: 0 };
+    for (let i = 0; i < 11; i++) { const y = 799.5 - i * 15.25, col = i > 8 ? "#ff3a34" : i > 4 ? "#ffb02a" : "#46e02c";
+      box(svg, x, y, w, 10.6, .8, { fill: col, opacity: .13 }); const s = box(svg, x, y, w, 10.6, .8, { fill: col }); s.style.opacity = 0; VU[name].segs.push(s); }
+  }
+  ["–24", "–15", "–9", "–6", "–3", "0", "3", "6", "9", "12", "15"].forEach((t, i) => { for (const x of [879.5, 912.5]) T(svg, x, 799.5 - i * 15.25, t, 6.2); });
+  for (const x of [879.5, 912.5]) T(svg, x, 815.5, "dB", 6);
+  rectKey({ x: cm, y: 883, w: 46, h: 21, legend: "CUE", size: 7.6, fill: "#3a2509", legendCol: "#b57a28", keys: [[0x4407, 0]], name: "CUE MASTER", lamp: { id: 51, slot: 1, color: C.orange } }); T(svg, cm, 914.5, "MASTER", 9);
+  T(svg, cm, 970.5, "CROSSFADER CURVE", 7.4); box(svg, cm, 994, 58, 33, 4, { fill: C.well, stroke: "#5a5a62", "stroke-width": 1.2 });
+  slide({ x: cm, y: 994, w: 36, items: [[0, "THRU"], [1, "graduale"], [2, "sharp cut"]], key: 0x6018, start: 1, name: "CROSSFADER CURVE" });
+  marks(cm, 1014.4); T(svg, cm - 12, 1021, "THRU", 6.4, "end"); P(svg, `M${cm - 20},1016.6 v-2 h8 M${cm + 19},1016.6 v-2 h-7`, { stroke: C.dim, "stroke-width": .8 });
+  P(svg, `M${cm - 5},1017.5 q5,.6 10,7 M${cm + 5},1017.5 q-5,.6 -10,7`, { stroke: C.text, "stroke-width": .9 }); P(svg, `M${cm + 13},1018 h8.6 l2.6,6.6 M${cm + 25},1018 h-8.6 l-2.6,6.6`, { stroke: C.text, "stroke-width": .9 });
+  logo(svg, "pioneer", cm, 1078, 122, "#d8d8de", "Pioneer DJ");
+  crossFader(cm, 1132); T(svg, 806, 1132, "‹A", 11, "middle", { "font-weight": 700 }); T(svg, 987, 1132, "B›", 11, "middle", { "font-weight": 700 });
+  // colonna destra: BOOTH e BEAT FX
+  T(svg, xr, 598.5, "BOOTH MONITOR", 8.2); knob({ x: xr, y: 626, type: "dark", keys: [[0x4404, 0]], name: "BOOTH MONITOR", ends: ["–∞", "0"], endX: 18 });
+  T(svg, xr, 667.5, "BEAT FX", 8.6); T(svg, xr, 677.5, "BEAT", 7);
+  L(svg, xr - 5, 693, xr + 5, 693); rectKey({ x: xr - 18.6, y: 693, w: 27, h: 18, icon: "left", size: 5.4, keys: [[0x4490, 0]], name: "BEAT ◀" }); rectKey({ x: xr + 18.6, y: 693, w: 27, h: 18, icon: "right", size: 5.4, keys: [[0x4491, 0]], name: "BEAT ▶" });
+  roundKey({ x: xr, y: 736, R: 16.4, face: .86, legend: "TAP", size: 8, legendCol: "#1f6a2a", keys: [[0x4492, 0]], name: "TAP (con SHIFT: AUTO)", lamp: { id: 47, color: C.green, mode: "ring", w: 1.8, text: true } }); tag(svg, xr, 763, "AUTO", false, 6, "shf1 shf2");
+  const fx = [[0, "DELAY", 1062, 824, "end", 20], [1, "ECHO", 1055, 816, "end", 17], [2, "PING PONG", 1052.5, 808, "end", 29], [3, "SPIRAL", 1051.5, 800, "end", 23], [5, "REVERB", 1053, 792, "end", 25], [9, "TRANS", 1058, 784, "end", 21], [8, "FILTER", 1069, 776, "end", 21],
+    [6, "FLANGER", 1080, 776, "start", 28], [7, "PHASER", 1091, 784, "start", 25], [12, "PITCH", 1096, 792, "start", 20], [11, "SLIP ROLL", 1098, 800, "start", 28], [10, "ROLL", 1098, 808, "start", 16], [13, "VINYL BRAKE", 1094.5, 816, "start", 34], [4, "HELIX", 1088, 824, "start", 19]]
+    .map(([v, t, x, y, a, len], i) => [v, t, -156 + 24 * i, x, y, a, len]);
+  selector({ x: xr, y: 802, R: 17.4, size: 7, items: fx, key: 0x448b, name: "BEAT FX" });
+  T(svg, 1041.5, 867.5, "CROSS\nFADER", 5, "end"); P(svg, "M1046.5,857 h-3 v18 h3", { stroke: C.dim, "stroke-width": .8 });
+  selector({ x: xr, y: 867, R: 17.4, size: 7, key: 0x448c, name: "BEAT FX canale", print: { "CROSS FADER A": "A", "CROSS FADER B": "B" }, items: [[3, "CROSS FADER A", -100, 1052, 873, "end", 5], [4, "CROSS FADER B", -72, 1052, 860, "end", 5], [2, "MIC", -46, 1057, 848.5, "end", 12], [6, "AUX", -16, 1070, 840.5, "end", 13],
+    [0, "1", 14, 1080, 840.5, "start", 4], [1, "2", 44, 1092, 848.5, "start", 4], [5, "MASTER", 72, 1097, 860, "start", 26]] });
+  T(svg, xr, 909, "TIME", 7.8); knob({ x: xr, y: 933, type: "enc", keys: [[0x448e, 0]], enc: true, name: "TIME" });
+  T(svg, xr, 981, "LEVEL/DEPTH", 7.8); knob({ x: xr, y: 1010, type: "dark", keys: [[0x448f, 0]], name: "LEVEL/DEPTH", ends: ["MIN", "MAX"], endX: 19 });
+  T(svg, xr, 1050, "ON/OFF", 7.8); roundKey({ x: xr, y: 1083, R: 24, face: .84, fill: "#16203c", keys: [[0x448d, 0]], name: "BEAT FX ON/OFF", lamp: { id: 48, slot: 1, color: "#6f9bff", mode: "face" } });
+  T(svg, xr, 1141, "ALL-IN-ONE DJ SYSTEM", 6.2); T(svg, xr, 1153.5, "XDJ-RX3", 14, "middle", { "font-weight": 700, fill: C.white });
+})();
+
+// ================================================================ schermo del firmware (touch)
+const lcd = $("#lcd"), lcdMsg = $("#lcdmsg"), touchDot = $("#touchdot"), backdrop = $("#backdrop");
+let bigLcd = false;
+function lcdGeom() {
+  const G = bigLcd ? { x: 192, y: 86, w: 1536, h: 960 } : { x: px(LCD.x), y: py(LCD.y), w: LCD.w * U, h: LCD.h * U };
+  // i bordi cadono su pixel interi del monitor: un pixel disegnato e' un pixel acceso, senza un secondo ridimensionamento
+  const q = K * devicePixelRatio, snap = (v, o) => (Math.round((o + v * K) * devicePixelRatio) / devicePixelRatio - o) / K;
+  const x0 = snap(G.x, OX), y0 = snap(G.y, OY); G.w = snap(G.x + G.w, OX) - x0; G.h = snap(G.y + G.h, OY) - y0; G.x = x0; G.y = y0;
+  Object.assign(lcd.style, { left: G.x + "px", top: G.y + "px", width: G.w + "px", height: G.h + "px" });
+  lcdMsg.style.left = G.x + G.w / 2 + "px"; lcdMsg.style.top = G.y + G.h / 2 + "px";
+  lcd.classList.toggle("big", bigLcd); backdrop.style.display = bigLcd ? "block" : "none"; $("#b-zoom").classList.toggle("on", bigLcd);
+  // il worker disegna gia' alla grandezza in pixel del monitor: rimpicciolito bene, il testo resta leggibile
+  screenWorker?.postMessage({ size: [G.w, G.h].map(v => Math.round(v * q)) });
+}
+let screenWorker = null;
+const toggleBig = () => { bigLcd = !bigLcd; lcdGeom(); };
+backdrop.addEventListener("click", toggleBig); onFit.push(lcdGeom);
+
+// I fotogrammi arrivano a un worker che li disegna da solo (rt-worker.js): 60 al secondo, senza passare da qui.
+const stats = { leds: 0, fps: 0, drawn: 0, lost: 0 };
+screenWorker = new Worker("/rt-worker.js"); let screenUp = null, powered = true, ready = true, booting = false;
+const lcdSay = () => { const t = screenUp === null ? "Connecting to the emulator…" : !screenUp ? "Screen not available, trying again…" : !powered ? "The console is off. The power button is at the back, above MIC" : !ready && !booting ? "The console is starting…" : ""; lcdMsg.style.display = t ? "" : "none"; if (lcdMsg.textContent !== TR(t)) lcdMsg.textContent = TR(t); };
+{ const off = lcd.transferControlToOffscreen(); screenWorker.postMessage({ canvas: off }, [off]); }
+fit();
+screenWorker.onmessage = ({ data }) => { if ("screen" in data) { screenUp = data.screen; lcdSay(); }
+  if ("drawn" in data) Object.assign(stats, data); };
+
+lcd.addEventListener("wheel", wheelTurn(turnSelector), { passive: false });
+const SCREENS = [34, 35, 36, 37, 38, 39];
+function showView(leds) { const w = !SCREENS.some(i => leds[i + ".1"]?.[0]); if (w !== waveView || !stats.leds) { waveView = w; screenWorker.postMessage({ waves: w }); } }
+
+let touching = false, touchLatch = false, lastTouch = { x: 0, y: 0 };
+const lcdPos = e => { const r = lcd.getBoundingClientRect();
+  return { x: clamp(Math.round((e.clientX - r.left) / r.width * 1280), 0, 1279), y: clamp(Math.round((e.clientY - r.top) / r.height * 800), 0, 799) }; };
+const touchAt = p => { lastTouch = p; post("/api/touch", { down: 1, x: p.x, y: p.y }, touching ? "touch" : undefined);
+  touchDot.style.left = lcd.offsetLeft + p.x / 1280 * lcd.offsetWidth + "px"; touchDot.style.top = lcd.offsetTop + p.y / 800 * lcd.offsetHeight + "px"; };
+const touchUp = () => { if (!touching) return; touching = touchLatch = false; touchDot.style.display = "none"; latched.delete(touchUp); post("/api/touch", { down: 0, x: lastTouch.x, y: lastTouch.y }); };
+lcd.addEventListener("pointerdown", e => { e.preventDefault(); if (e.button) return;
+  if (touching) { if (touchLatch) touchUp(); return; }
+  touchAt(lcdPos(e)); touching = true; touchLatch = e.ctrlKey; if (touchLatch) latched.add(touchUp);
+  lcd.setPointerCapture(e.pointerId); touchDot.style.display = "block"; });
+lcd.addEventListener("pointermove", e => { if (touching && lcd.hasPointerCapture(e.pointerId)) touchAt(lcdPos(e)); });
+for (const ev of ["pointerup", "pointercancel"]) lcd.addEventListener(ev, () => { if (!touchLatch) touchUp(); });
+
+// ================================================================ VU, come ui::Mixer::MonoLvMeter: sale subito, scende di
+// una tacca ogni 40 ms, il picco resta acceso 2 secondi. Le soglie sono i numeri stampati accanto.
+const setLevel = (name, db) => { VU[name].to = db === null || db === undefined ? 0 : THR.filter(t => db >= t).length; };
+function meterStep(m, now) {
+  if (m.to >= m.level) { m.level = m.to; m.tl = now; } else if (now - m.tl >= 40) { m.level--; m.tl = now; }
+  if (m.level >= m.peak || now - m.tp >= 2000) { m.peak = m.level; m.tp = now; }
+  const bits = (1 << m.level) - 1 | (m.peak ? 1 << m.peak - 1 : 0);
+  if (bits !== m.shown) { m.segs.forEach((s, i) => { if ((bits ^ m.shown) >> i & 1) s.style.opacity = bits >> i & 1; }); m.shown = bits; }
+}
+for (const m of Object.values(VU)) m.shown = 0;
+
+// ================================================================ spie e livelli dal firmware
+const lampNames = { 1: "PLAY", 2: "CUE", 3: "VINYL", 4: "SYNC", 5: "MASTER", 6: "MASTER TEMPO", 7: "LOOP IN", 8: "LOOP OUT",
+  9: "RELOOP", 10: "REV", 11: "SLIP", 12: "QUANTIZE", 13: "VINYL SPEED", 14: "HOT CUE", 15: "BEAT LOOP", 16: "SLIP LOOP", 17: "BEAT JUMP",
+  29: "LOAD", 34: "SOURCE", 35: "BROWSE", 36: "TAG LIST", 37: "PLAYLIST", 38: "SEARCH", 39: "MENU",
+  41: "FILTER", 42: "SWEEP", 43: "DUB ECHO", 44: "NOISE", 45: "CRUSH", 46: "SPACE", 47: "TAP", 48: "FX ON", 49: "USB (presa)",
+  50: "CH CUE", 51: "MASTER CUE", 52: "CUE LINK", 53: "CLIP", 54: "VU canale", 55: "VU master", 56: "REC", 57: "AUX SIGNAL", 58: "MIC" };
+for (let i = 0; i < 8; i++) lampNames[18 + i] = "PAD " + (i + 1);
+const debugLamps = location.search.includes("lamps");
+if (debugLamps) $("#lampdbg").style.display = "block";
+link.on.leds = d => {
+  for (const n of [1, 2]) { const v = d.leds[`49.${n}`]?.[0] || 0; if (v !== usbLed[n]) { usbLed[n] = v; usbStops[n].check(); } }
+  showView(d.leds); stats.leds++; applyLamps(d.leds);
+  for (const ch of [1, 2]) { const p = d.leds[`1.${ch}`], r = d.leds[`10.${ch}`]; jogs[ch].playing = !!p && p[0] === 1; jogs[ch].dir = r && r[0] ? -1 : 1; }   // PLAY fisso = suona
+  const lv = d.levels || [], ms = d.master || []; [...$("#lev").children].forEach((e, i) => e.style.setProperty("--l", ms[i] == null ? 0 : clamp((ms[i] + 48) / 63, 0, 1).toFixed(3)));
+  $("#rec").classList.toggle("on", !!d.leds["56.1"]?.[0]); setLevel("ch1", lv[0]); setLevel("ch2", lv[1]); setLevel("L", ms[0]); setLevel("R", ms[1]);
+  if (debugLamps) $("#lampdbg").innerHTML = Object.entries(d.leds).map(([k, v]) =>
+    `${k.padStart(4)} ${(lampNames[k.split(".")[0]] || "?").padEnd(12)} ${JSON.stringify(v)}`).join("<br>") + `<br>levels ${JSON.stringify(d.levels)} ${JSON.stringify(d.master)}`;
+};
+// posizioni di manopole, fader e interruttori come le ricorda il bridge
+async function restorePanel() {
+  try { const r = await fetch("/api/panel"); if (r.ok) for (const [k, v] of Object.entries(await r.json())) if (onPanel[k]) onPanel[k](v); } catch {}
+}
+let lastFrame = performance.now();
+(function tick(now) {
+  const dt = clamp(now - lastFrame, 0, 100); lastFrame = now;
+  for (const j of Object.values(jogs)) j.step(dt);
+  for (const m of Object.values(VU)) meterStep(m, now);
+  blink(now); requestAnimationFrame(tick);
+})(lastFrame);
+
+// ================================================================ audio
+// Due strade. Se c'e' il programma per Windows (windows/rx3-sound.cpp, avviato da lab.ps1) suona lui, con pochi ms di ritardo,
+// e la pagina gli dice solo cosa vuole (/api/sound). Se non c'e', o non riesce ad aprire la scheda, suona la pagina, cosi':
+// il worker riceve i campioni e li mette in un anello di memoria condivisa, l'AudioWorklet li suona (audio-worklet.js):
+// niente passa da questo thread, quindi trascinare un fader non disturba il suono.
+const RING = 32768; let au = null, soundOn = false, native = null, nativeSent = "", heard = false;
+const prefs = Object.assign({ audio: true, src: "master", vol: .8, direct: true, told: false }, JSON.parse(localStorage.getItem("rx3") || "{}"));
+const savePrefs = () => localStorage.setItem("rx3", JSON.stringify(prefs));
+async function startPage() {
+  if (au || !window.SharedArrayBuffer) return;
+  const ctx = new AudioContext({ latencyHint: 0 }), me = au = { ctx, worker: null };
+  try {
+    await ctx.audioWorklet.addModule("/audio-worklet.js");
+    if (au !== me) return;
+    me.sab = new SharedArrayBuffer(64 + RING * 4); me.head = new Int32Array(me.sab, 0, 16);
+    me.node = new AudioWorkletNode(ctx, "rx3-audio", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { sab: me.sab, frames: RING } });
+    me.gain = ctx.createGain(); me.gain.gain.value = prefs.vol ** 2; me.node.connect(me.gain).connect(ctx.destination);
+    me.worker = new Worker("/rt-worker.js"); me.worker.postMessage({ sab: me.sab, frames: RING, src: prefs.src });
+  } catch (e) { console.error(e); stopPage(); }
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});       // chiuso prima di partire: non e' un errore
+}
+function stopPage() { if (!au) return; const a = au; au = null; a.worker?.terminate(); a.ctx.close(); }
+let onAudio = null;
+function applySound() {
+  if (!heard) return;                              // prima si sente dal bridge se il programma c'e'
+  const msg = JSON.stringify({ on: soundOn && powered, src: prefs.src, vol: +(prefs.vol ** 2).toFixed(4), direct: prefs.direct });
+  if (native && msg !== nativeSent) { nativeSent = msg; post("/api/sound", JSON.parse(msg), "sound"); }
+  if (soundOn && powered && (!native || native.error && !native.kind)) startPage(); else stopPage();
+}
+const startAudio = () => { soundOn = true; applySound(); onAudio?.(); }, stopAudio = () => { soundOn = false; applySound(); onAudio?.(); };
+const setSource = src => { prefs.src = src; savePrefs(); applySound(); au?.worker?.postMessage({ sab: au.sab, frames: RING, src }); };
+const setVolume = v => { prefs.vol = v; savePrefs(); applySound(); if (au?.gain) au.gain.gain.setTargetAtTime(v * v, au.ctx.currentTime, .008); };
+let directAt = -1e9; const setDirect = on => { directAt = performance.now(); prefs.direct = on; savePrefs(); applySound(); showDirect(); };
+// ritardo dell'audio dal firmware alla scheda: la scorta + quello che dichiara la scheda (o il browser)
+const audioDelay = () => au?.head ? au.head[3] / 44.1 + ((au.ctx.outputLatency || au.ctx.baseLatency || 0) * 1000) : native?.kind ? native.delay : 0;
+// il browser puo' pretendere un gesto prima di far partire il suono: basta il primo clic, ovunque
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (au?.ctx.state === "suspended") au.ctx.resume(); }, true);
+
+// ================================================================ finestra dell'app
+const ICON = {
+  sound: '<path d="M3 8v4h3l4 3.5v-11L6 8Z"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.4 5.2a7 7 0 0 1 0 9.6"/>', mute: '<path d="M3 8v4h3l4 3.5v-11L6 8Z"/><path d="m13.4 7.8 4.4 4.4m0-4.4-4.4 4.4"/>',
+  zoom: '<rect x="2.5" y="4" width="15" height="12" rx="1.6"/><path d="M10.5 7h4v4M9 12.8H5.500v-3.500M14.500 7l-3.600 3.600"/>', shot: '<path d="M2.800 6.600h3.300l1.400-2.100h5l1.400 2.100h3.300v9H2.800Z"/><circle cx="10" cy="10.800" r="2.700"/>',
+  full: '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>', help: '<circle cx="10" cy="10" r="7.200"/><path d="M7.900 8a2.100 2.100 0 1 1 3.100 1.800c-.7.4-1 .8-1 1.600M10 13.900v.1"/>',
+  set: '<circle cx="10" cy="10" r="2.300"/><circle cx="10" cy="10" r="5.300"/><path d="M10 2.500v2.200M10 15.300v2.200M2.500 10h2.200M15.300 10h2.200M4.700 4.700l1.550 1.550M13.750 13.750l1.550 1.550M4.700 15.300l1.550-1.550M13.750 6.250l1.550-1.550"/>', log: '<path d="M5 2.800h7l3.200 3.200v11.200H5Z"/><path d="M7.600 8.500h5M7.600 11.200h5M7.600 13.900h3"/>',
+  restart: '<path d="M15.800 7A6.600 6.600 0 1 0 16.600 10"/><path d="M16.600 3.600V7.200H13"/>', close: '<path d="m5 5 10 10M15 5 5 15"/>',
+  usb: '<path d="M7 9V3.500h8V9M5 9h12v10.500H5Z"/><path d="M9.500 6h.1M12.500 6h.1"/>', folder: '<path d="M2.500 5.500h6l2 2h9v10h-17Z"/>',
+};
+const ico = n => `<svg viewBox="0 0 ${n === "usb" || n === "folder" ? "22 22" : "20 20"}" aria-hidden="true">${ICON[n]}</svg>`;
+for (const [id, n] of [["zoom", "zoom"], ["shot", "shot"], ["full", "full"], ["help", "help"], ["set", "set"], ["log", "log"], ["restart", "restart"]]) $("#b-" + id).innerHTML = ico(n);
+const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), it = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
+// un clic del mouse non lascia il fuoco sui pulsanti: Invio e frecce restano della console
+$("#bar").addEventListener("click", e => { if (e.detail) e.target.closest("button, a")?.blur(); });
+
+function toast(text, action, run, ms = 5000) {
+  const t = document.createElement("div"); t.className = "toast"; t.append(text);
+  if (action) { const b = document.createElement("button"); b.textContent = action; b.onclick = () => { t.remove(); run(); }; t.append(b); }
+  $("#toasts").append(t); setTimeout(() => t.remove(), ms); return t;
+}
+
+// ---- pannelli
+const closePanels = () => { let any = false; for (const p of document.querySelectorAll(".side.open")) { p.classList.remove("open"); any = true; } for (const b of document.querySelectorAll("[data-panel]")) b.classList.remove("on"); return any; };
+for (const p of document.querySelectorAll(".side")) { const b = document.createElement("button"); b.className = "ib"; b.innerHTML = ico("close"); b.setAttribute("aria-label", "Close"); b.onclick = closePanels; $("header", p).append(b); }
+for (const b of document.querySelectorAll("[data-panel]")) b.addEventListener("click", () => {
+  const p = $("#" + b.dataset.panel), was = p.classList.contains("open"); closePanels(); if (was) return;
+  p.classList.add("open"); b.classList.add("on"); if (p.id === "p-log") readLog(true); if (p.id === "p-set") readSettings(); });
+async function readLog(end) {
+  const pre = $("#log"), atEnd = end || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+  try { pre.textContent = await (await fetch("/api/log")).text(); } catch {}
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+setInterval(() => { if ($("#p-log").classList.contains("open")) readLog(); }, 1500);
+
+// ---- impostazioni
+async function readSettings() {
+  try { const o = await (await fetch("/api/settings")).json(), c = $("#o-hc"); c.disabled = o.hotcue_color === null; c.checked = !!o.hotcue_color; $("#o-qz").disabled = o.quantize_off === undefined; $("#o-qz").checked = !!o.quantize_off;
+    $("#o-wv").disabled = o.wave_3band === undefined; $("#o-wv").checked = !!o.wave_3band; } catch { for (const i of ["#o-hc", "#o-qz", "#o-wv"]) $(i).disabled = true; }
+}
+$("#o-qz").addEventListener("change", e => post("/api/settings", { quantize_off: e.target.checked }));
+$("#o-wv").addEventListener("change", e => post("/api/settings", { wave_3band: e.target.checked }));
+$("#o-hc").addEventListener("change", e => post("/api/settings", { hotcue_color: e.target.checked }));
+$("#o-au").checked = prefs.audio !== false; $("#o-au").addEventListener("change", e => { prefs.audio = e.target.checked; savePrefs(); });
+
+// ---- suono
+// il volume e' la manopola ad arco di rekordbox: 270 gradi, si trascina in su e in giu', rotella e frecce
+const vol = $("#vol"), arc = (r, a, b) => { const [x0, y0] = polar(11, 11, r, a), [x1, y1] = polar(11, 11, r, b); return `M${x0},${y0} A${r},${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1},${y1}`; };
+function showVol() { const a = -135 + 270 * prefs.vol, [x0, y0] = polar(11, 11, 6.2, a), [x1, y1] = polar(11, 11, 10.4, a);
+  $(".b", vol).setAttribute("d", arc(8.6, -135, 135)); $(".a", vol).setAttribute("d", prefs.vol > .004 ? arc(8.6, -135, a) : ""); $(".c", vol).setAttribute("d", `M${x0},${y0} L${x1},${y1}`);
+  const n = Math.round(prefs.vol * 100); vol.setAttribute("aria-valuenow", n); vol.parentNode.dataset.tip = `Listening volume ${n}%: drag or scroll`; }
+const moveVol = v => { setVolume(clamp(Math.round(v * 100) / 100, 0, 1)); showVol(); if (!soundOn) startAudio(); };
+{ let y0 = 0, v0 = 0; vol.addEventListener("pointerdown", e => { if (e.button) return; y0 = e.clientY; v0 = prefs.vol; vol.setPointerCapture(e.pointerId); });
+  vol.addEventListener("pointermove", e => { if (vol.hasPointerCapture(e.pointerId) && e.clientY !== y0) moveVol(v0 + (y0 - e.clientY) / 130); });
+  vol.addEventListener("dblclick", () => moveVol(.8)); vol.addEventListener("wheel", e => { e.preventDefault(); moveVol(prefs.vol + (e.deltaY < 0 ? .02 : -.02)); }, { passive: false });
+  vol.addEventListener("keydown", e => { const d = { ArrowUp: .02, ArrowRight: .02, ArrowDown: -.02, ArrowLeft: -.02 }[e.key]; if (d) { moveVol(prefs.vol + d); e.preventDefault(); e.stopPropagation(); } }); }
+onAudio = () => { const b = $("#b-audio"); b.innerHTML = ico(soundOn ? "sound" : "mute"); b.dataset.tip = soundOn ? "Turn the sound off" : "Turn the sound on"; b.classList.toggle("mute", !soundOn); b.setAttribute("aria-pressed", soundOn); showDirect(); };
+$("#b-path").addEventListener("click", () => { if (!$("#p-set").classList.contains("open")) $("#b-set").click(); });
+$("#b-audio").addEventListener("click", () => soundOn ? stopAudio() : startAudio());
+$("#o-di").addEventListener("change", e => setDirect(e.target.checked));
+function showDirect() {
+  const c = $("#o-di"); c.disabled = !native; c.checked = !!native && prefs.direct;
+  const k = native?.kind, now = !native ? "Playing from this window. Direct sound needs the Windows app." : native.error && !k ? `Playing from this window: ${native.error}.`
+    : k ? `Playing on ${native.device}, ${k !== "shared" ? "for the console alone" : prefs.direct && performance.now() - directAt > 4000 ? "shared with other apps (direct use did not work)" : "shared with other apps"}.` : "";
+  if ($("#o-di-now").textContent !== TR(now)) $("#o-di-now").textContent = TR(now);
+  const b = $("#b-path"), mute = !soundOn || !powered, t = TR(mute ? "Muted" : k && k !== "browser" ? { asio: "ASIO", exclusive: "Direct", shared: "Shared" }[k] || k : "Browser");
+  if (b.textContent !== t) b.textContent = t; b.classList.toggle("off", mute);
+}
+function soundStatus(s) {                          // com'e' messo il programma per Windows, dallo stato del bridge
+  native = s || null; heard = true; if (!native) nativeSent = ""; applySound(); showDirect();
+  if (!prefs.told && (native?.kind === "asio" || native?.kind === "exclusive")) { prefs.told = true; savePrefs();
+    toast("The sound goes straight to the sound card: other apps are silent while the console plays", "Share the card", () => setDirect(false), 15000); }
+}
+const showSrc = () => { for (const b of document.querySelectorAll("#src button")) b.setAttribute("aria-pressed", b.dataset.src === prefs.src); };
+$("#src").addEventListener("click", e => { const v = e.target.dataset.src; if (v) { setSource(v); showSrc(); } });
+showVol(); showSrc(); onAudio(); if (prefs.audio !== false) startAudio();
+
+// ---- schermo, foto, schermo intero, riavvio
+$("#b-zoom").addEventListener("click", toggleBig);
+$("#b-shot").addEventListener("click", () => toast("Picture saved in the Downloads folder"));
+// dentro l'applicazione Windows (windows/rx3-app.cs) la finestra, lo schermo intero e la chiusura sono suoi
+const app = window.chrome?.webview || null; let appFull = false; const isFull = () => app ? appFull : !!document.fullscreenElement;
+app?.addEventListener("message", e => { if (e.data?.app === "full") { appFull = e.data.on; $("#b-full").classList.toggle("on", appFull); } });
+$("#b-full").addEventListener("click", () => {
+  if (app) app.postMessage("full");
+  else if (document.fullscreenElement) document.exitFullscreen();
+  else if (innerHeight >= screen.height) toast("Press F11 to leave full screen");
+  else document.documentElement.requestFullscreen(); });
+document.addEventListener("fullscreenchange", () => $("#b-full").classList.toggle("on", !!document.fullscreenElement));
+let askRun = null, askNo = null;
+function ask(title, text, yes, run, no) { const d = $("#ask"); askNo?.(); askNo = no; $("h2", d).textContent = title; $("p", d).textContent = text; $(".main", d).textContent = yes; askRun = run; d.showModal(); }
+$("#ask").addEventListener("close", () => { const yes = $("#ask").returnValue === "yes"; $("#ask").returnValue = ""; const no = askNo; askNo = null; if (yes) askRun(); else no?.(); });
+$("#b-restart").addEventListener("click", () => ask("Restart the console?", "The music stops and the decks are emptied. The console is ready again in about 10 seconds, with the same USB drives.", "Restart the console", () => post("/api/restart", {})));
+
+// ---- interruttore: spegnere e' come togliere la corrente. Chiede conferma solo se si perde qualcosa (un brano in play, una registrazione)
+let canPower = false;
+function setPower(on) {
+  if (!canPower || on === powered) return; const run = () => post("/api/power", { on }), rec = $("#rec").classList.contains("on");
+  if (!on && (rec || jogs[1].playing || jogs[2].playing)) ask("Switch the console off?", rec ? "The recording in progress stops and may be lost." : "The music stops and the decks are emptied. The USB drives stay in.", "Switch the console off", run); else run();
+}
+// l'applicazione si sta chiudendo: "go" = niente da perdere, "ask" = lo chiede la pagina e poi risponde con un messaggio
+window.rx3Leave = stops => { const rec = $("#rec").classList.contains("on"); if (!stops || !powered || !rec && !jogs[1].playing && !jogs[2].playing) return "go";
+  if ($("#ask").open) $("#ask").close(); setTimeout(() => ask("Close the emulator?", rec ? "The recording in progress stops and may be lost." : "The music stops and the console is switched off.", "Close the emulator", () => app.postMessage("leave"), () => app.postMessage("stay"))); return "ask"; };
+const flip = e => { if (e.detail < 2) setPower(!powered); if (e.detail) e.currentTarget.blur?.(); };      // il secondo di un doppio clic non conta
+pwr.addEventListener("click", flip);
+pwr.addEventListener("keydown", e => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) setPower(!powered); });
+const since = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60); return !m ? "just now" : h ? `${h} h ${m % 60} min ago` : `${m} min ago`; };
+const dead = s => !s.alive && s.exit_code !== null && !s.boot;      // chiuso da solo; senza codice d'uscita sta ancora partendo
+function showPower(s) {
+  canPower = s.power !== undefined;      // un bridge vecchio non ha l'interruttore
+  const was = powered; powered = s.power !== false; ready = !!s.control_ready; booting = !!s.boot; lcdSay();      // booting: sullo schermo c'e' la schermata di accensione vera
+  const tip = !powered ? "Off: press to switch on, ready in about 10 seconds" : dead(s) ? "The firmware has stopped: switch off and on again" : ready ? `Switched on ${since(s.uptime)}: press to switch off` : "Starting: press to switch off";
+  if (pwrTip.textContent !== TR(tip)) pwrTip.textContent = TR(tip);
+  pwr.setAttribute("aria-checked", powered); $("#b-restart").disabled = !powered; document.body.classList.toggle("dark", !powered || !ready);
+  if (powered !== was) { if (!powered) for (const m of Object.values(VU)) m.to = m.level = m.peak = 0;
+    if (!powered) for (const ch of [1, 2]) for (const who of [...shift[ch]]) holdShift(ch, who, false); applySound(); showDirect(); }
+}
+
+// ---- menu di testo, come quello di rekordbox: si apre con un clic, poi basta passare sopra gli altri
+const press1 = id => () => $(id).click(), CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2.500 8.500 3.500 3.500 7.500-8"/></svg>';
+const usbItem = n => { const u = usbState[n] || {}; return u.busy && powered ? [`USB ${n}: ${u.state}`, () => {}, { off: true }] : u.inserted || u.busy ? [`Eject USB ${n} (${u.name})`, () => ejectUsb(n)] : [`Insert into USB ${n}…`, () => chooseDrive(n)]; };
+const MENUS = {                                    // [scritta, azione, { tasto, spunta, spento }]; null = riga di separazione
+  File: () => [usbItem(1), usbItem(2), null, ["Save a picture of the screen", press1("#b-shot")], null, ["Settings", press1("#b-set")], null,
+    ...(canPower ? [[powered ? "Switch the console off" : "Switch the console on", () => setPower(!powered)]] : []), ["Restart the console…", press1("#b-restart"), { off: !powered }],
+    ...(app ? [null, ["Quit", () => app.postMessage("close"), { key: "Alt+F4" }]] : [])],
+  View: () => [["Enlarged screen", toggleBig, { key: "Z", on: bigLcd }], ["Full screen", press1("#b-full"), { key: "F11", on: isFull() }], null,
+    ["Firmware log", press1("#b-log"), { on: $("#p-log").classList.contains("open") }]],
+  Sound: () => [["Sound on", press1("#b-audio"), { on: soundOn }], null, ["Listen to the master", press1("[data-src=master]"), { on: prefs.src === "master" }], ["Listen to the phones", press1("[data-src=cue]"), { on: prefs.src === "cue" }], null,
+    ["Straight to the sound card", () => setDirect(!prefs.direct), { on: !!native && prefs.direct, off: !native }]],
+  Help: () => [["Controls and SHIFT", press1("#b-help"), { on: $("#p-help").classList.contains("open") }], null, ["About the emulator", () => $("#about").showModal()]],
+};
+let menu = null;
+function closeMenu(focus) { if (!menu) return false; const { el, top } = menu; menu = null; el.remove(); top.setAttribute("aria-expanded", false); if (focus) top.focus(); return true; }
+function openMenu(top, first) {
+  closeMenu(); closeDrives(); const el = document.createElement("div"); el.className = "menu"; el.setAttribute("role", "menu"); el.setAttribute("aria-label", top.textContent);
+  for (const m of MENUS[top.dataset.menu]()) { if (!m) { el.append(document.createElement("hr")); continue; }
+    const [text, run, o = {}] = m, b = document.createElement("button"); b.setAttribute("role", "on" in o ? "menuitemcheckbox" : "menuitem"); if ("on" in o) b.setAttribute("aria-checked", o.on);
+    b.disabled = !!o.off; b.innerHTML = `<i>${o.on ? CHECK : ""}</i><span>${esc(text)}</span>${o.key ? `<kbd>${o.key}</kbd>` : ""}`; b.addEventListener("click", () => { closeMenu(); run(); }); el.append(b); }
+  el.style.left = top.getBoundingClientRect().left + "px"; document.body.append(el); top.setAttribute("aria-expanded", true); menu = { el, top }; if (first) $("button:not(:disabled)", el)?.focus();
+}
+for (const name of Object.keys(MENUS)) { const b = document.createElement("button"); b.className = "mb"; b.dataset.menu = b.textContent = name; b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+  b.addEventListener("click", e => menu?.top === b ? closeMenu() : openMenu(b, !e.detail)); b.addEventListener("pointerenter", () => { if (menu && menu.top !== b) openMenu(b); }); $("#menus").append(b); }
+addEventListener("pointerdown", e => { if (menu && !e.target.closest(".menu, .mb")) closeMenu(); }, true);
+addEventListener("keydown", e => {                 // con un menu aperto i tasti sono suoi, non della console
+  if (!menu) { const top = document.activeElement.closest?.(".mb"), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!top) return;      // a fuoco ma chiuso
+    if (step) { const m = [...document.querySelectorAll(".mb")]; m[(m.indexOf(top) + step + m.length) % m.length].focus(); } else if (e.key === "ArrowDown") openMenu(top, true); else if (e.key === "Escape") top.blur(); else return;
+    e.preventDefault(); e.stopPropagation(); return; }
+  const all = [...menu.el.querySelectorAll("button:not(:disabled)")], i = all.indexOf(document.activeElement), tops = [...document.querySelectorAll(".mb")], t = tops.indexOf(menu.top);
+  if (e.key === "Escape") closeMenu(true); else if (e.key === "Tab") { closeMenu(); return; }
+  else if (e.key === "ArrowDown") all[(i + 1) % all.length]?.focus(); else if (e.key === "ArrowUp") all[(i <= 0 ? all.length : i) - 1]?.focus();
+  else if (e.key === "ArrowRight" || e.key === "ArrowLeft") openMenu(tops[(t + (e.key === "ArrowRight" ? 1 : tops.length - 1)) % tops.length], true);
+  else if ((e.key === "Enter" || e.key === " ") && i >= 0) all[i].click();
+  e.preventDefault(); e.stopPropagation(); }, true);
+addEventListener("blur", () => closeMenu());
+{ const clock = () => { const d = new Date(), t = d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }); if ($("#clock").textContent !== t) $("#clock").textContent = t; }; clock(); setInterval(clock, 1000); }
+
+// ================================================================ unita' USB
+// Windows gives its drives a letter, the other systems a name
+const driveName = d => d.letter ? `${d.label || "USB drive"} (${d.letter}:)` : d.label || "USB drive";
+// come le scrive Esplora file: a potenze di 1024, senza arrotondare in su
+const size = b => { const g = b / 2 ** 30; return g >= 1000 ? it(Math.floor(g / 102.4) / 10, 1) + " TB" : g >= 1 ? it(Math.floor(g)) + " GB" : it(Math.floor(g * 1024)) + " MB"; };
+let drives = { helper: false, drives: [] }, driveMark = null, chooser = 0;
+const known = new Set(); let firstList = true;
+const ejectUsb = slot => { usbSlots[slot].out = true; drawUsb(slot); post("/api/usb", { slot, action: "eject" }); }, insertUsb = (slot, source) => { closeDrives(); post("/api/usb", { slot, action: "insert", source }); };
+const closeDrives = () => { const was = chooser; chooser = 0; if ($("#drives").contains(document.activeElement)) document.activeElement.blur(); $("#drives").classList.remove("open"); return !!was; };
+async function readDrives() {
+  try { drives = await (await fetch("/api/drives")).json(); } catch { return; }
+  // un'unita' appena collegata al PC: la si propone per la prima presa libera
+  for (const d of drives.drives) if (!known.has(d.id + d.serial)) { known.add(d.id + d.serial);
+    const free = [1, 2].find(n => !usbState[n]?.inserted && !usbState[n]?.busy);
+    if (!firstList && free && !d.used) toast(`${driveName(d)} connected to the computer`, `Insert into USB ${free}`, () => insertUsb(free, d.id), 10000); }
+  for (const k of [...known]) if (!drives.drives.some(d => d.id + d.serial === k)) known.delete(k);
+  if (drives.helper) firstList = false;
+  if (chooser) drawDrives(); for (const n of [1, 2]) drawUsb(n);
+}
+function chooseDrive(slot) { if (chooser === slot) { closeDrives(); return; } chooser = slot; drawDrives(); readDrives(); }
+function drawDrives() {
+  const el = $("#drives"), slot = chooser;
+  el.style.left = px(usbSlots[slot].x) + "px";
+  const row = (id, icon, name, sub, used) => `<button class="drive" data-id="${id}" ${used ? "disabled" : ""}>${ico(icon)}<b>${esc(name)}</b><span>${esc(sub)}</span>${used ? `<i>In USB ${used}</i>` : ""}</button>`;
+  const html = `<h3>Insert into USB ${slot}</h3>`
+    + drives.drives.map(d => row(d.id, "usb", driveName(d), `${size(d.size)} ${d.fs}`, d.used)).join("")
+    + (drives.drives.length ? "" : `<p>${drives.helper ? "No USB drive connected to the computer. Plug one in and it will appear here." : `The computer’s USB drives cannot be reached. ${app ? "Close and reopen the emulator." : "Restart the emulator."}`}</p>`)
+    + row("folder", "folder", `Folder USB${slot}`, "In the emulator’s folder", 0), at = el.contains(document.activeElement) && document.activeElement.dataset.id;
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; if (at) el.querySelector(`[data-id="${at}"]`)?.focus(); }
+  el.classList.add("open");
+}
+$("#drives").addEventListener("click", e => { const b = e.target.closest(".drive"); if (b) insertUsb(chooser, b.dataset.id); });
+addEventListener("pointerdown", e => { if (chooser && !e.target.closest("#drives, .port")) closeDrives(); }, true);
+// clic su una porta. Vuota: si sceglie cosa inserire. Occupata: si puo' tirare via la chiavetta solo a spia spenta, come su quella vera
+function usePort(n) {
+  const u = usbState[n] || {}, p = usbSlots[n], tell = t => { say(p.x, p.y - 46, t); };
+  if (u.busy && powered) tell(`USB ${n}: ${u.state}`); else if (!u.inserted && !u.busy) { chooseDrive(n); return !!chooser; } else if (!powered || ready && !usbLed[n]) ejectUsb(n); else tell(`${u.name}: hold USB STOP to eject it`);
+}
+const usbSlow = {};      // avviso di un inserimento lungo (la prima copia di una cartella grande)
+function drawUsb(n) {      // nella porta, nel suggerimento e con un avviso quando qualcosa va storto
+  const u = usbState[n] || {}, was = usbSlots[n].was || {}, d = drives.drives.find(x => x.id === u.source), on = !!(u.inserted || u.busy && u.source);
+  if (!on) usbSlots[n].out = false;
+  const there = on && !usbSlots[n].out;      // out: gia' sfilata, il firmware ci mette ancora un secondo
+  usbSlots[n].set(there, on && !powered ? `${u.name}. Click to remove it` : u.busy ? u.state : u.inserted ? `${u.name}: ${it(u.tracks)} ${u.test_tracks ? "test tracks" : u.tracks === 1 ? "track" : "tracks"}${d ? `, ${size(d.size)} ${d.fs}` : ""}. Hold USB STOP to eject it` : "empty, click to insert");
+  if (u.state !== was.state && was.state) {
+    if (/^error: /.test(u.state)) toast(`USB ${n}: ${u.state.slice(7)}`, 0, 0, 10000); else if (u.state === "unplugged") toast(`${was.name || "Drive"} unplugged: USB ${n} is empty`);
+  }
+  if (u.save_error && u.save_error !== was.error) toast(`USB ${n}, cannot save: ${u.save_error}`, 0, 0, 12000);
+  const slow = u.busy && /^(copying|attaching|saving)/.test(u.state); if (!slow) { clearTimeout(usbSlow[n]?.wait); usbSlow[n]?.el?.remove(); delete usbSlow[n]; }
+  else if (!usbSlow[n]) { const s = usbSlow[n] = {}; s.wait = setTimeout(() => { s.el = toast(`USB ${n}: ${usbState[n].state}`, 0, 0, 3600000); }, 2500); }
+  usbSlots[n].was = { state: u.state, name: u.name || was.name, error: u.save_error || "" };
+}
+for (const n of [1, 2]) drawUsb(n);
+
+// ================================================================ tastiera (premuto = tenuto)
+const KEYS = { Digit1: [0x4101, 1], Digit2: [0x4101, 2], KeyQ: [0x4102, 1], KeyW: [0x4102, 2], Enter: [0x420c, 0], NumpadEnter: [0x420c, 0], Escape: [0x420d, 0] }, held = new Map();
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.metaKey || $("#ask").open || $("#about").open) return;
+  if (e.key === "Shift") { if (!e.repeat) for (const ch of [1, 2]) holdShift(ch, "keyboard", true); return; }
+  if (e.ctrlKey || e.target.closest?.("input") && !/^Escape$/.test(e.code) || e.target.closest?.("button, a") && /Enter|Space/.test(e.code)) return;
+  const k = e.code;
+  if (k === "Escape" && (closeDrives() || closePanels() || bigLcd && (toggleBig(), true))) return;
+  if (k === "ArrowUp" || k === "ArrowDown") { turnSelector(rotary(k === "ArrowUp" ? 1 : -1)); e.preventDefault(); }
+  else if (e.repeat) return;
+  else if (k === "KeyZ") toggleBig();
+  else if (KEYS[k] && !held.has(k)) { held.set(k, [KEYS[k]]); press([KEYS[k]], 0); e.preventDefault(); }
+});
+const keyUp = k => { const h = held.get(k); if (h) { held.delete(k); press(h, 2); } };
+document.addEventListener("keyup", e => { if (e.key === "Shift") dropShift("keyboard"); else keyUp(e.code); });
+addEventListener("blur", () => [...held.keys()].forEach(keyUp));
+
+// ================================================================ stato
+const setState = (cls, text) => { const e = $("#state"); e.className = "state " + cls; if (e.textContent !== TR(text)) e.textContent = TR(text); };
+link.on.up = () => { nativeSent = ""; restorePanel(); readDrives(); };
+link.on.down = () => { setState("bad", "Disconnected"); };
+let wasReady = null;
+link.on.status = s => {
+  showPower(s); setState(!powered ? "" : dead(s) ? "bad" : s.control_ready ? "ok" : "warn", !powered ? "Spenta" : dead(s) ? "Stopped" : s.control_ready ? "Running" : "Starting");
+  stats.fps = s.fps; soundStatus(s.sound); for (const ch of [1, 2]) jogs[ch].art(s.art?.[ch - 1] || "");
+  if (s.control_ready && wasReady === false) restorePanel(); wasReady = s.control_ready;
+  for (const u of s.usb) { usbState[u.slot] = u; drawUsb(u.slot); }
+  if (s.pc_changes !== driveMark) { driveMark = s.pc_changes; readDrives(); }
+};
+setInterval(() => {
+  const fps = Math.max(0, Math.min(60, Math.round(stats.fps)) - Math.round(stats.lost));      // quelli del firmware meno i saltati da qui
+  const m = (id, low, html) => { const e = $("#" + id); e.classList.toggle("low", low); e.innerHTML = html; }, snd = audioDelay();
+  m("m-fps", link.up && powered && ready && fps < 50, powered ? `${TR("Screen")} <b>${it(fps)}</b> fps` : "Screen off"); m("m-rtt", link.rtt > 15, `${TR("Commands")} <b>${it(link.rtt, 1)}</b> ms`);
+  m("m-snd", snd > 90, soundOn && powered ? `${TR("Sound")} <b>${it(snd, snd && snd < 20 ? 1 : 0)}</b> ms` : "Sound off");
+}, 1000);
+</script>
+</body>
+</html>

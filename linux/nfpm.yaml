@@ -1,0 +1,23 @@
+name: xdj-rx3-emulator
+arch: ${ARCH}
+version: ${VERSION}
+section: sound
+maintainer: stegilamusic <stegilamusic@users.noreply.github.com>
+description: |
+  Emulator of the XDJ-RX3 console
+  Runs the console's original firmware, which is not included.
+homepage: https://github.com/stegilamusic/xdj-rx3-emu
+license: MIT
+contents:
+  - { src: "${TREE}/usr", dst: /usr, type: tree }
+  - { src: linux/apparmor.profile, dst: /etc/apparmor.d/xdj-rx3-emulator, type: config, packager: deb }
+scripts:
+  postinstall: linux/postinstall.sh
+  postremove: linux/postremove.sh
+overrides:
+  deb:
+    depends: [ "python3 (>= 3.8)" ]
+    recommends: [ "chromium | google-chrome-stable | microsoft-edge-stable | brave-browser", xdg-user-dirs ]
+  rpm:
+    depends: [ "python3 >= 3.8" ]
+    recommends: [ chromium, xdg-user-dirs ]

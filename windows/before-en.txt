@@ -1,0 +1,7 @@
+XDJ-RX3 Emulator does not include the console's firmware or its key.
+
+The first time you open it, it asks for two files that you must already have: the firmware update 1.20 (XDJRX3.UPD or its .zip) and the key that opens it. They are read on this computer and never leave it.
+
+It also needs Windows Subsystem for Linux (WSL). If it is missing, the emulator tells you how to turn it on.
+
+This project is not affiliated with or endorsed by AlphaTheta. Pioneer DJ, rekordbox and XDJ-RX3 are trademarks of their owners.

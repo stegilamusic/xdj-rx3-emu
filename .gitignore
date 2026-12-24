@@ -1,0 +1,13 @@
+/build/
+/dist/
+__pycache__/
+# never in the repository: firmware, keys, whatever comes out of them, trademarks
+*.UPD
+*.upd
+*.key
+*.cramfs
+uImage
+/firmware/
+/keys/
+/bridge/logos.js
+/bridge/logo.svg

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XDJ-RX3 Emulator</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<!-- The first start: the two files the emulator needs and does not include. Served by engine/setup_server.py. -->
+<style>
+  :root { color-scheme: dark; --text: #f0f0f0; --soft: #a6a6a6; --line: #3a3a3a; --panel: #1b1b1b; --box: #333; --blue: #1473eb; --red: #ff6257; --green: #3ecf6a; }
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; background: #000; color: var(--text); font: 15px/1.5 Arial, Helvetica, sans-serif; display: grid; place-items: center; padding: 32px 20px; }
+  main { width: min(640px, 100%); }
+  h1 { font-size: 26px; line-height: 1.2; margin-bottom: 10px; }
+  main > p { color: var(--soft); max-width: 62ch; }
+  ol { list-style: none; padding: 0; margin: 28px 0 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+  li { display: grid; grid-template-columns: 26px 1fr auto; column-gap: 14px; align-items: center; padding: 18px 18px 18px 16px; }
+  li + li { border-top: 1px solid var(--line); }
+  li.over { background: #10294a; }
+  /* the lamp of a USB port: off, blinking while it reads, on */
+  .lamp { width: 12px; height: 12px; margin-left: 6px; border-radius: 50%; background: #3c3c3c; }
+  .busy .lamp { background: var(--blue); animation: blink .8s steps(2, jump-none) infinite; } .ok .lamp { background: var(--green); } .bad .lamp { background: var(--red); }
+  @keyframes blink { to { opacity: .25; } }
+  h2 { font-size: 15px; } li p { color: var(--soft); font-size: 13.5px; } li .say { color: var(--text); overflow-wrap: anywhere; } li.bad .say { color: var(--red); }
+  button, label.pick { display: inline-grid; place-items: center; height: 34px; padding: 0 16px; border: 1px solid #5a5a5a; border-radius: 3px; background: var(--box); color: var(--text); font: 14px Arial, Helvetica, sans-serif; white-space: nowrap; cursor: pointer; }
+  button:hover, label.pick:hover { background: #454545; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  li:focus-within label.pick, button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; } li:has(input:not(:focus-visible)) label.pick { outline: 0; }
+  footer { display: flex; align-items: center; gap: 22px; min-height: 62px; margin-top: 22px; }
+  #go { height: 40px; padding: 0 22px; font-size: 15px; font-weight: 700; background: var(--blue); border-color: var(--blue); } #go:hover { background: #3a8cf4; }
+  #go:disabled { background: #262626; border-color: #262626; color: #7d7d7d; cursor: default; }
+  #work { flex: 1; display: none; } .working #work { display: block; } .working #go { display: none; } .working label.pick { visibility: hidden; }
+  #bar { height: 4px; background: #262626; margin-top: 10px; overflow: hidden; } #bar i { display: block; height: 100%; background: var(--blue); transform: scaleX(0); transform-origin: left; transition: transform .2s linear; }
+  #error { color: var(--red); }
+  @media (max-width: 520px) { li { grid-template-columns: 26px 1fr; } label.pick { grid-column: 2; justify-self: start; margin-top: 10px; } }
+  @media (prefers-reduced-motion: reduce) { .busy .lamp { animation: none; } #bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Set up the console</h1>
+  <p>The emulator runs the console’s own firmware, which cannot be included. Choose the two files once: they are read on this computer and never leave it.</p>
+  <ol>
+    <li id="update"><span class="lamp"></span><div><h2>Firmware update 1.20</h2><p>XDJRX3.UPD, or the .zip downloaded from the manufacturer’s support site</p><p class="say" role="status"></p></div>
+      <label class="pick">Choose file<input type="file" accept=".upd,.zip"></label></li>
+    <li id="key"><span class="lamp"></span><div><h2>Firmware key</h2><p>The text file with the key that opens the update, usually aes256.key</p><p class="say" role="status"></p></div>
+      <label class="pick">Choose file<input type="file"></label></li>
+  </ol>
+  <footer>
+    <button id="go" disabled>Prepare the console</button>
+    <div id="work" role="status"><span id="step"></span><div id="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+    <span id="error" role="alert"></span>
+  </footer>
+</main>
+<script src="/i18n.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), ROWS = { update: $("#update"), key: $("#key") };
+const ERRORS = {
+  "not-rx3": () => "This is not an XDJ-RX3 update. Choose XDJRX3.UPD or the .zip that contains it.",
+  "damaged": () => "The file is incomplete or damaged. Download it again.",
+  "version": t => /^[\d.]+$/.test(t) ? `This is version ${t}. The emulator works with version 1.20.` : "The emulator works with version 1.20 of the firmware.",
+  "bad-key": () => "This is not a key file. The key is a line of at least 31 characters.",
+  "wrong-key": () => "This key does not open the update. Choose another key file.",
+  "space": () => "There is not enough free space on the disk.",
+};
+const STEPS = { read: ["Reading the update…", 0, .1], open: ["Opening the update…", .1, .4], unpack: ["Unpacking the console…", .4, .9], prepare: ["Getting the console ready…", .9, 1], done: ["The console is starting…", 1, 1] };
+const why = e => (ERRORS[e.code] || (t => `Something went wrong: ${t || e.code}`))(e.text);
+const have = { update: false, key: false };
+let working = false;
+window.rx3Leave = () => "go";              // the program is closing: nothing to lose here
+function show(row, cls, text) { ROWS[row].className = cls; ROWS[row].querySelector(".say").textContent = text; }
+function ready() { $("#go").disabled = !(have.update && have.key); }
+function send(row, file) {
+  if (working || !file) return;
+  have[row] = false; ready(); $("#error").textContent = ""; show(row, "busy", "Reading the file…");
+  const x = new XMLHttpRequest(); x.open("POST", "/api/setup/" + row); x.responseType = "json"; x.setRequestHeader("X-Name", encodeURIComponent(file.name).slice(0, 120));
+  x.onload = () => { const r = x.response; if (r?.ok) { have[row] = true; show(row, "ok", file.name); ready(); if (have.update && have.key) $("#go").focus(); } else show(row, "bad", why(r?.error || { code: "other", text: x.status })); };
+  x.onerror = () => show(row, "bad", ERRORS[row === "key" ? "bad-key" : "damaged"]());
+  x.send(file);
+}
+for (const [name, row] of Object.entries(ROWS)) {
+  const input = row.querySelector("input"); input.addEventListener("change", () => { send(name, input.files[0]); input.value = ""; });
+  row.addEventListener("dragover", e => { e.preventDefault(); row.classList.add("over"); });
+  for (const ev of ["dragleave", "drop"]) row.addEventListener(ev, () => row.classList.remove("over"));
+  row.addEventListener("drop", e => { e.preventDefault(); e.stopPropagation(); send(name, e.dataTransfer.files[0]); });
+}
+// dropped anywhere else: the big file is the update, the small one the key
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); for (const f of e.dataTransfer.files) send(f.size > 4096 ? "update" : "key", f); });
+$("#go").addEventListener("click", async () => { $("#error").textContent = ""; await fetch("/api/setup/start", { method: "POST" }); poll(); });
+async function poll() {
+  let s = null;
+  try { s = await (await fetch("/api/status", { cache: "no-store" })).json(); } catch {}
+  if (s && !s.setup) return location.replace("/" + location.search);       // the console has taken over
+  if (s) {
+    working = !!s.step; document.body.classList.toggle("working", working);
+    for (const [row, on] of [["update", !!s.update], ["key", s.key]]) { if (on && !have[row]) show(row, "ok", s.update && row === "update" ? decodeURIComponent(s.update.name) : ""); else if (!on && have[row]) show(row, "", ""); have[row] = on; }
+    ready();
+    if (s.error) { const row = { "wrong-key": "key", "bad-key": "key", "not-rx3": "update", damaged: "update", version: "update" }[s.error.code]; if (row && !have[row]) show(row, "bad", why(s.error)); else if (!row) $("#error").textContent = why(s.error); }
+    if (working) { const [text, from, to] = STEPS[s.step]; if ($("#step").textContent !== TR(text)) $("#step").textContent = TR(text); const part = from + (to - from) * s.part; $("#bar i").style.transform = `scaleX(${part})`; $("#bar").setAttribute("aria-valuenow", Math.round(part * 100)); }
+  }
+  if (working || !s) setTimeout(poll, 250);
+}
+poll();
+</script>
+</body>
+</html>
