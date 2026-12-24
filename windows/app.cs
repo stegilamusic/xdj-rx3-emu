@@ -26,7 +26,7 @@ using Microsoft.Web.WebView2.Core;
 
 [assembly: AssemblyTitle("XDJ-RX3 Emulator")]
 [assembly: AssemblyProduct("XDJ-RX3 Emulator")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 /// A problem to explain to the person using the program, with the buttons that lead out of it.
 class Trouble : Exception {
@@ -79,11 +79,12 @@ class Machine {
   public static bool Yes(Dictionary<string, object> d, string key) { object v; return d != null && d.TryGetValue(key, out v) && v is bool && (bool)v; }
   public static string Text(Dictionary<string, object> d, string key) { object v; return d != null && d.TryGetValue(key, out v) && v != null ? v.ToString() : ""; }
 
-  /// Runs a command without a window; null if it does not finish in time (it is closed), otherwise exit code and text.
+  /// Runs a command without a window; null if it does not finish in time (it is closed), otherwise exit code and text. Absent: it did not even start.
+  const int Absent = int.MinValue;
   static async Task<Tuple<int, string>> Run(string exe, string args, double seconds) {
     var info = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
     info.EnvironmentVariables["WSL_UTF8"] = "1";                  // otherwise wsl.exe writes its messages in UTF-16
-    Process p; try { p = Process.Start(info); } catch (Exception e) { return Tuple.Create(-1, e.Message); }
+    Process p; try { p = Process.Start(info); } catch (Exception e) { return Tuple.Create(Absent, e.Message); }
     using (p) {
       var text = new StringBuilder(); DataReceivedEventHandler add = (o, e) => { if (e.Data != null) lock (text) text.AppendLine(e.Data); };
       p.OutputDataReceived += add; p.ErrorDataReceived += add; p.BeginOutputReadLine(); p.BeginErrorReadLine();
@@ -119,8 +120,9 @@ class Machine {
     if (r != null && r.Item1 == 0) return;
     var why = r == null ? "" : r.Item2;
     // no WSL, or WSL without its virtual machine: wsl.exe says so in the language of Windows, but the codes are always the same
-    if (r == null || r.Item1 == -1 || new[] { "WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED", "REGDB_E_CLASSNOTREG", "0x8007019e", "0x80370114", "--install", "aka.ms/wsl" }.Any(why.Contains)) throw NoWsl(why);
+    if (r == null || r.Item1 == Absent || new[] { "WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED", "REGDB_E_CLASSNOTREG", "0x8007019e", "0x80370114", "--install", "aka.ms/wsl" }.Any(why.Contains)) throw NoWsl(why);
     if (why.Contains("HCS_E_HYPERV_NOT_INSTALLED") || why.Contains("0x80370102")) throw new Trouble(T("Virtualization is turned off"), T("The emulator needs the processor’s virtualization. Turn it on in the computer’s BIOS or UEFI settings (Intel VT-x or AMD-V), then try again."), why, "retry", "quit");
+    if (why.Contains("E_ACCESSDENIED")) throw new Trouble(T("Windows did not allow it"), T("The first time, an antivirus may hold back a program it does not know while it checks it. Wait a minute, then try again."), why, "retry", "quit");
     throw new Trouble(T("The engine could not be installed"), T("This is what Windows says."), why, "retry", "quit");
   }
 
@@ -343,6 +345,7 @@ static class Words {
     { "Windows needs one more component", "A Windows manca un componente" }, { "The emulator runs on Windows Subsystem for Linux (WSL), which is part of Windows but is not turned on. Install it, restart the computer and open the emulator again.", "L’emulatore gira sul Sottosistema Windows per Linux (WSL), che fa parte di Windows ma non è attivo. Installalo, riavvia il computer e riapri l’emulatore." },
     { "Installing the engine", "Installo il motore" }, { "Only the first time. It takes about a minute.", "Solo la prima volta. Ci vuole circa un minuto." }, { "Virtualization is turned off", "La virtualizzazione è spenta" },
     { "The emulator needs the processor’s virtualization. Turn it on in the computer’s BIOS or UEFI settings (Intel VT-x or AMD-V), then try again.", "L’emulatore ha bisogno della virtualizzazione del processore. Accendila nelle impostazioni BIOS o UEFI del computer (Intel VT-x o AMD-V), poi riprova." },
+    { "Windows did not allow it", "Windows non l’ha permesso" }, { "The first time, an antivirus may hold back a program it does not know while it checks it. Wait a minute, then try again.", "La prima volta un antivirus può trattenere un programma che non conosce mentre lo controlla. Aspetta un minuto, poi riprova." },
     { "The engine could not be installed", "Il motore non si è installato" }, { "This is what Windows says.", "Qui sotto la risposta di Windows." }, { "Updating the engine", "Aggiorno il motore" }, { "The engine could not be updated", "Il motore non si è aggiornato" }, { "This is what it says.", "Qui sotto la sua risposta." }, { "Restarting the engine", "Riavvio il motore" },
     { "Getting the console ready", "Preparo la console" }, { "The emulator cannot start", "L’emulatore non può partire" }, { "Other programs are using all its network ports. Close them and try again.", "Altri programmi stanno usando tutte le sue porte di rete. Chiudili e riprova." }, { "Switching the console on", "Accendo la console" },
     { "The console did not start", "La console non è partita" }, { "These are the last lines of the log.", "Qui sotto le ultime righe del registro." }, { "The console does not answer", "La console non risponde" }, { "Starting is taking too long. These are the last lines of the log.", "L’avvio sta durando troppo. Qui sotto le ultime righe del registro." },

@@ -1,4 +1,8 @@
-First public version.
+- **The console's logos.** Pioneer DJ, rekordbox and serato now look as they do on the real console. They are not in the download: the emulator traces them, on your computer, from your own copy of the firmware. The USB ports have their symbol.
+- **An icon of its own** for the program and its installer.
+- **Windows: the right message when the engine cannot be installed.** Every failure used to say that WSL was missing. Now virtualization turned off, or an antivirus holding the program back, are explained as such.
+
+**Updating:** install over 1.0.0. Your console, settings and tracks stay. The first start takes a few seconds longer.
 
 You need your own copy of the firmware update 1.20 and its key: neither is included. See the README for what works and how to install.
 
