@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/cover.webp" width="100%" alt="xdjrx3-emu, un progetto di emulazione della XDJ RX3: la console smontata, con schermo, jog, pannello ed elettronica uno sopra l'altro"></p>
+<p align="center"><img src="docs/cover-deck.webp" width="100%" alt="xdjrx3-emu, un progetto di emulazione della XDJ RX3: un deck della console smontato, con schermo, jog, pannello ed elettronica uno sopra l'altro"></p>
 
 <p align="center">
 <a href="https://github.com/stegilamusic/xdj-rx3-emu/releases/latest"><img src="https://img.shields.io/github/v/release/stegilamusic/xdj-rx3-emu?label=versione&color=1f62e6" alt="Ultima versione"></a>
