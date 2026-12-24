@@ -10,6 +10,7 @@
 <p align="center">
 <a href="https://github.com/stegilamusic/xdj-rx3-emu/releases/latest"><b>Scarica</b></a> &nbsp;|&nbsp;
 <a href="#installazione">Installazione</a> &nbsp;|&nbsp;
+<a href="#firmware-e-chiave">Firmware e chiave</a> &nbsp;|&nbsp;
 <a href="#primo-avvio">Primo avvio</a> &nbsp;|&nbsp;
 <a href="#come-funziona">Come funziona</a> &nbsp;|&nbsp;
 <a href="README.md">English</a>
@@ -19,7 +20,7 @@ Questo programma fa girare sul computer il firmware originale della Pioneer DJ X
 intorno c'è tutta la console disegnata, da suonare: si caricano due brani, si mixa, si fanno loop, si usano i pad.
 
 > [!IMPORTANT]
-> **Firmware e chiave non sono inclusi.** Serve la propria copia del file di aggiornamento, versione 1.20, e la chiave che lo apre.
+> **Firmware e chiave non sono inclusi.** Si prendono tutti e due dalle pagine del produttore: [ecco come](#firmware-e-chiave).
 
 <p align="center"><img src="docs/playing.webp" width="100%" alt="La console suona due brani: le forme d'onda scorrono, i jog girano, il fader di un canale scende e risale"></p>
 
@@ -61,16 +62,62 @@ Il file per il proprio sistema è nell'**[ultima versione](https://github.com/st
 
 I programmi di installazione non sono firmati: la prima volta Windows e macOS chiedono conferma. Si possono controllare con `SHA256SUMS.txt`. Le guide sono in inglese.
 
+## Firmware e chiave
+
+Servono due file, e tutti e due si trovano sulle pagine del produttore. Sono circa 320 MB da scaricare e 1 GB di spazio libero, una volta sola.
+
+### 1. Il firmware
+
+1. Apri **[XDJ-RX3 Firmware](https://support.alphatheta.com/en-US/articles/4562999179673)** sul sito di assistenza di AlphaTheta (in inglese).
+2. Sotto *Downloads* scegli il link della **Ver 1.20** (65,9 MB). Ottieni `XDJ-RX3_v120.zip`.
+3. Lascialo com'è: l'emulatore legge lo `.zip`.
+
+Funziona solo la versione 1.20. L'emulatore la controlla, e rifiuta quelle più vecchie e più nuove.
+
+### 2. La chiave
+
+L'aggiornamento è cifrato. La console lo apre con una chiave che sta tra i suoi file di avvio, e il produttore pubblica quei file insieme alla parte open
+source del software della console. È da lì che si prende.
+
+1. Apri **[GNU Open Source License & GPL/LGPL Source Code](https://www.pioneerdj.com/it/support/open-source-code-distribution/gnu-open-source-license/)** e scendi fino a **XDJ-RX3**.
+2. Scarica solo `pioneerdj_xdj_rx3.tar.bz2.00` (209 MB) e `pioneerdj_xdj_rx3.tar.bz2.01` (43 MB). Arrivano come due file `.zip` con nomi lunghi fatti di
+   lettere e numeri.
+3. Estraili tutti e due nella stessa cartella, e apri lì un terminale. Su Windows 11: clic destro nella cartella, *Apri nel terminale*.
+4. Unisci le due parti ed estrai la chiave. Il secondo comando impiega fino a mezzo minuto.
+
+   **Windows** (PowerShell)
+
+   ```powershell
+   cmd /c copy /b pioneerdj_xdj_rx3.tar.bz2.00+pioneerdj_xdj_rx3.tar.bz2.01 rx3.tar.bz2
+   tar -xf rx3.tar.bz2 pioneerdj_xdj_rx3/initramfs.tar.gz
+   tar -xf pioneerdj_xdj_rx3/initramfs.tar.gz initramfs/usr/local/pdj/aes256.key
+   ```
+
+   **Linux e macOS**
+
+   ```sh
+   cat pioneerdj_xdj_rx3.tar.bz2.00 pioneerdj_xdj_rx3.tar.bz2.01 > rx3.tar.bz2
+   tar -xf rx3.tar.bz2 pioneerdj_xdj_rx3/initramfs.tar.gz
+   tar -xf pioneerdj_xdj_rx3/initramfs.tar.gz initramfs/usr/local/pdj/aes256.key
+   ```
+
+5. La chiave è il piccolo file `aes256.key` (90 byte) in `initramfs/usr/local/pdj`. Conservala insieme al firmware; tutto il resto si può cancellare.
+
+Se `tar` non riesce a leggere l'archivio, apri `rx3.tar.bz2` con [7-Zip](https://www.7-zip.org) e scendi nelle stesse cartelle.
+
+> [!NOTE]
+> I due file appartengono ai loro proprietari, e sei responsabile di avere il diritto di usarli. Per favore non pubblicarli qui e non chiederne copie.
+
 ## Primo avvio
 
 <img src="docs/setup.it.webp" width="420" align="right" alt="La prima pagina: chiede l'aggiornamento del firmware e la chiave">
 
-L'emulatore chiede due file, una volta sola:
+L'emulatore chiede i due file, una volta sola:
 
-1. **L'aggiornamento firmware 1.20**, `XDJRX3.UPD` o lo `.zip` che lo contiene, dal sito di assistenza del produttore.
-2. **La chiave del firmware**, un file di testo che di solito si chiama `aes256.key`. Non è inclusa: per favore non chiederla e non pubblicarla qui.
+1. **Aggiornamento firmware 1.20**: `XDJ-RX3_v120.zip`, o il file `XDJRX3.UPD` che contiene.
+2. **Chiave del firmware**: `aes256.key`.
 
-Vengono letti sul tuo computer e non ne escono. Pochi secondi dopo la console si accende.
+In [Firmware e chiave](#firmware-e-chiave) c'è scritto dove prenderli. Vengono letti sul tuo computer e non ne escono. Pochi secondi dopo la console si accende.
 
 <br clear="right">
 
@@ -85,21 +132,44 @@ Vengono letti sul tuo computer e non ne escono. Pochi secondi dopo la console si
 
 ## Come funziona
 
-Il lettore del firmware è un programma Linux per ARM. Il *motore*, un piccolo Ubuntu, lo esegue con QEMU in un file system ricavato dal tuo file di
-aggiornamento, e gli dà dei sostituti per i dispositivi che un computer non ha. Un ponte porta schermo, suono e luci alla pagina, e i comandi indietro.
+Gli schermi e il suono non sono un'imitazione. Il programma che gira dentro la console vera, il *lettore* del firmware, gira anche qui, e da solo disegna, mixa
+e legge le chiavette. Il compito dell'emulatore è fargli credere di essere dentro una XDJ-RX3.
 
 ```mermaid
 flowchart TB
-  usb[("Chiavette USB")] <--> bridge
+  files["Il tuo aggiornamento e la chiave"] -- "primo avvio, una volta" --> player
   subgraph engine["Motore: un piccolo Ubuntu"]
-    player["Il lettore del firmware,<br>sotto QEMU"] <--> bridge["Ponte"]
+    player["Il lettore del firmware,<br>sotto QEMU"] <--> parts["Sostituti di schermo,<br>suono e pannello"]
+    parts <--> bridge["Ponte"]
   end
+  usb[("Chiavette USB")] <--> bridge
   bridge -- "schermo, suono, luci" --> console["La console disegnata"]
   console -- "tasti, fader, jog, tocco" --> bridge
 ```
 
-Windows, Linux e macOS hanno ciascuno un programma sottile intorno allo stesso motore. I dettagli, e come si costruisce tutto, sono in
-[docs/architecture.md](docs/architecture.md) (in inglese).
+1. **Il primo avvio prepara la console.** Il file di aggiornamento viene controllato, aperto con la chiave e scompattato nella cartella dei dati dell'emulatore.
+   Una dozzina di istruzioni del lettore viene cambiata, perché ha senso solo sull'hardware vero.
+2. **Il motore esegue il lettore.** È un piccolo Ubuntu, uguale su ogni sistema. Il lettore è un programma Linux per processori ARM, e QEMU lo traduce per il
+   processore del computer mentre gira.
+3. **Dei sostituti prendono il posto delle parti che mancano.** Quando il lettore cerca un pezzo della console, trova qualcosa che risponde allo stesso modo.
+4. **Il ponte lo collega a te.** Porta schermo, suono e luci alla finestra, e riporta al lettore quello che fai con il mouse e la tastiera.
+
+| Che cosa cerca il lettore | Che cosa trova qui |
+|---|---|
+| **Schermo a tocco**, 1280 × 800 | Un'immagine in memoria. Il ponte manda le righe cambiate, fino a 60 volte al secondo, e riporta i tocchi. |
+| **Scheda audio** | Un file che si riempie al ritmo di un orologio vero. Da lì il suono va alla scheda audio del computer. |
+| **Tasti, fader, jog, luci** | La coda che riempirebbero i due microcontrollori del pannello. Qui la riempie la console disegnata, che mostra anche le luci. |
+| **Porte USB** | Le tue chiavette, dietro uno strato di protezione. Il ponte copia sulla chiavetta ogni file finito e conserva l'originale, così non resta mai un file a metà. |
+
+Intorno al motore, ogni sistema ha un programma sottile che apre la finestra e trova le chiavette:
+
+| Sistema | Dove gira il motore |
+|---|---|
+| **Windows** | In WSL, come distribuzione a sé, separata dalle altre che hai |
+| **Linux** | Direttamente, in un namespace suo e senza root |
+| **macOS** | In una piccola macchina virtuale senza rete |
+
+I dettagli, e come si costruisce tutto, sono in [docs/architecture.md](docs/architecture.md) (in inglese).
 
 ## Partecipare
 

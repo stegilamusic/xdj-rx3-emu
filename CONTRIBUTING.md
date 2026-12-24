@@ -7,7 +7,7 @@ Thank you for wanting to help. English or Italian, as you prefer.
 Not in an issue, a pull request, a screenshot or a log:
 
 - the firmware, any file taken out of it, or a link to a copy of it
-- the key, or a hint about where to find it
+- the key, whole or in part. The [README](README.md#firmware-and-key) says how each person gets their own
 - music you do not have the rights to
 
 Issues that ask for them are closed, and files are removed.

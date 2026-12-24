@@ -2,8 +2,9 @@ XDJ-RX3 Emulator
 Copyright (c) 2026 stegilamusic and the XDJ-RX3 Emulator contributors. MIT License (see LICENSE).
 
 NO FIRMWARE, NO KEY
-This project does not contain, download or tell where to find the console's firmware or the key that opens it. The person using the
-emulator supplies both, and is responsible for having the right to use them. They are read on that person's computer and stay there.
+This project does not contain, download or distribute the console's firmware or the key that opens it. The README points to the pages
+where the manufacturer publishes them. The person using the emulator supplies both, and is responsible for having the right to use them.
+They are read on that person's computer and stay there.
 
 NOT AFFILIATED
 This is an independent project for interoperability and study. It is not affiliated with, sponsored or endorsed by AlphaTheta Corporation
