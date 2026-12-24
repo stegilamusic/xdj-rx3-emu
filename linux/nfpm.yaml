@@ -9,7 +9,7 @@ description: |
 homepage: https://github.com/stegilamusic/xdj-rx3-emu
 license: MIT
 contents:
-  - { src: "${TREE}/usr", dst: /usr, type: tree }
+  - { src: "${TREE}/usr", dst: /usr, type: tree, expand: true }
   - { src: linux/apparmor.profile, dst: /etc/apparmor.d/xdj-rx3-emulator, type: config, packager: deb }
 scripts:
   postinstall: linux/postinstall.sh

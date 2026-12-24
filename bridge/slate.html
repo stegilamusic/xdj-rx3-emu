@@ -8,12 +8,10 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <!--
-  Console dell'XDJ-RX3 disegnata su una base fissa di 1920x1080, dentro la finestra dell'app.
-  Posizioni, proporzioni e scritte sono quelle dell'apparecchio vero, viste dall'alto: le coordinate del disegno
-  sono quelle della foto ufficiale (1792 px di larghezza), ingrandite di 1,02. Lo stile viene dagli slate di
-  cdj3k-emu (github.com/NTSR-Division/cdj3k-emu, codice originale MIT/Apache-2.0).
-  Disegno vettoriale nostro; i marchi stampati sulla console stanno a parte, in logos.js.
-  Intorno: menu e barra come quelli di rekordbox (passano dietro lo schermo della console), i pannelli.
+  The XDJ-RX3's console drawn on a fixed base of 1920x1080, inside the app's window.
+  Positions, proportions and names are those of the real unit seen from above, in the coordinates of a drawing 1792 pixels wide, enlarged
+  by 1.02. The style comes from the slates of cdj3k-emu (github.com/NTSR-Division/cdj3k-emu, MIT/Apache-2.0); the drawing is ours.
+  Around it: menus and tools (they pass behind the console's screen), the panels.
 -->
 <style>
   :root { color-scheme: dark; scrollbar-color: #505050 transparent; --desk: #2a2a2a; --desk-2: #1a1a1a; --bar: #171717; --panel: #161616; --raise: #282828; --box: #323232; --line: #3a3a3a; --text: #f0f0f0;
@@ -28,14 +26,14 @@
   #slate text { font-family: Arial, Helvetica, sans-serif; pointer-events: none; }
   #slate .ctl { cursor: pointer; }
   #slate .ctl.down .face { filter: brightness(1.7); }
-  /* pulsante di accensione, dietro la console: rientra quando e' accesa, sporge di piu' da spenta */
+  /* the power button, behind the console: in when it is on, further out when it is off */
   #pwr { outline: none; } #pwr .key { transform: translateY(-3px); transition: transform .09s; } #pwr[aria-checked=true] .key { transform: none; } #pwr.down .key { transform: translateY(2.5px); }
   #pwr:hover .face { filter: brightness(1.35); } :is(#pwr, .port):focus-visible .rim { stroke: var(--blue); }
-  /* porte USB: lo sportellino, e la chiavetta vista dall'alto quando c'e' */
+  /* USB ports: the little door, and the drive seen from above when there is one */
   .port { outline: none; } .port:hover .face { filter: brightness(1.35); } .port.in .flap { display: none; }
   .port .stick { transform-box: fill-box; transform-origin: center; transition: transform .16s ease-out, opacity .12s; } .port:not(.in) .stick { opacity: 0; transform: translateY(-9px) scale(1.35); pointer-events: none; }
 
-  /* parti che si muovono da sole: ognuna e' un livello a parte, cosi' girando non si ridisegna il resto */
+  /* parts that move by themselves: each is a layer of its own, so that turning them does not redraw the rest */
   .spin { position: absolute; pointer-events: none; }
   .live .spin { will-change: transform; }
   .dark .jd > :not(:first-child), .dark .jm { visibility: hidden; }
@@ -48,7 +46,7 @@
   #say { position: absolute; z-index: 8; transform: translate(-50%,-100%); padding: 4px 10px; border-radius: 5px; background: #f2f2f2;
     color: #101014; font: 600 13px var(--ui); white-space: nowrap; pointer-events: none; display: none; }
 
-  /* ---- finestra dell'app, come rekordbox: menu di testo su nero, sotto la riga degli strumenti */
+  /* ---- the app's window: text menus on black, under them the row of tools */
   #bar, .side, #toasts, dialog, #drives, .menu { font: 13px/1.4 var(--ui); } #bar, #strip, .menu, #drives { user-select: none; -webkit-user-select: none; }
   #strip { position: fixed; inset: 0 0 auto; height: var(--bar-h); background: linear-gradient(#000 var(--r1), var(--bar) var(--r1)); box-shadow: 0 1px 0 #000, 0 2px 0 #383838; }
   #bar { position: fixed; inset: 0 0 auto; height: var(--bar-h); z-index: 10; display: flex; justify-content: space-between; pointer-events: none; }
@@ -64,7 +62,7 @@
   .menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--blue); color: #fff; outline: 0; } .menu button:is(:hover, :focus-visible) kbd { color: #fff; }
   .menu button:disabled { color: var(--off); }
   .menu hr { height: 1px; margin: 5px 0; border: 0; background: #3c3c3c; }
-  /* riga degli strumenti: gruppi separati da un filo, tutto alla stessa altezza */
+  /* the tools: groups divided by a line, all at the same height */
   .tools { gap: 2px; } #bar-l .tools { padding-left: 10px; }
   .sep { flex: none; width: 1px; height: 16px; margin: 0 9px; background: #3f3f3f; }
   .name { font-weight: 700; font-size: 13px; }
@@ -81,22 +79,22 @@
   .meters { gap: 20px; color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
   .meters b { color: var(--text); font-weight: 400; } .meters .low b { color: var(--amber); }
   #clock { min-width: 34px; color: var(--text); font-weight: 700; text-align: right; }
-  /* suono: che cosa si ascolta, quanto forte, quanto arriva, da dove esce */
+  /* sound: what is heard, how loud, how much arrives, where it comes out */
   .seg { display: flex; height: 24px; box-sizing: border-box; border: 1px solid #565656; border-radius: 3px; overflow: hidden; }
   .tx { padding: 0 11px; border: 0; background: none; color: var(--soft); font: 12.5px var(--ui); cursor: pointer; } .tx + .tx { border-left: 1px solid #565656; }
   .tx:hover { color: #fff; } .tx[aria-pressed=true] { background: #4a4a4a; color: #fff; }
   .knob { display: flex; margin: 0 10px 0 6px; } #vol { width: 26px; height: 26px; cursor: ns-resize; touch-action: none; } #vol path { fill: none; stroke-width: 2.8; } #vol .a { stroke: var(--blue); } #vol .b { stroke: #444; } #vol .c { stroke: #fff; stroke-width: 2.4; }
-  /* livello del master: blu fino a 0 dB, poi ambra, rosso dove distorce */
+  /* the master's level: blue up to 0 dB, then amber, red where it distorts */
   .lev { width: 104px; margin-right: 14px; display: grid; gap: 3px; } .lev i { height: 4px; background: #333; } .lev i::before { content: ""; display: block; height: 4px; background: linear-gradient(90deg, var(--blue) 76%, var(--amber) 76% 95%, var(--red) 95%);
     clip-path: inset(0 calc(100% - var(--l, 0) * 100%) 0 0); transition: clip-path .09s linear; }
   .path { min-width: 82px; height: 24px; box-sizing: border-box; padding: 0 11px; border: 1px solid #565656; border-radius: 3px; background: none; color: #fff; font: 12.5px var(--ui); cursor: pointer; } .path:hover { background: #333; }
   .path.off { color: var(--soft); }
   #rec { display: none; align-items: center; margin-right: 14px; color: #fff; font-size: 12.5px; font-weight: 700; } #rec.on { display: flex; } #rec::before { content: ""; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--red); }
-  /* finestra stretta: prima se ne vanno livello e misure, poi il resto di cio' che si trova anche nei menu */
+  /* narrow window: first the level and the measurements go, then the rest of what is also in the menus */
   .tight :is(.lev, .meters > :not(#clock)) { display: none; } .tight .sep { margin: 0 5px; }
   .tighter :is(.state, .path, #rec, #clock) { display: none; }
 
-  /* ogni comando della barra dice il suo nome */
+  /* every control of the bar says its name */
   [data-tip] { position: relative; }
   [data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 7px); right: 0; padding: 4px 8px; border: 1px solid #5a5a5a; background: var(--box);
     color: #fff; font: 12.5px/1.4 var(--ui); white-space: nowrap; pointer-events: none; z-index: 20; }
@@ -106,7 +104,7 @@
   .btn:hover { background: #454545; border-color: #fff; }
   .btn.main { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 700; } .btn.main:hover { background: #3a8cf4; }
 
-  /* ---- cosa inserire in una porta USB: si apre sotto la porta */
+  /* ---- what to insert into a USB port: opens under the port */
   #drives { position: absolute; z-index: 9; top: 308px; width: 380px; transform: translateX(-50%); padding: 8px; border-radius: 3px; background: var(--panel); border: 1px solid #5a5a5a; box-shadow: 0 18px 50px rgba(0,0,0,.7); display: none; }
   #drives::before { content: ""; position: absolute; left: 50%; top: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border: solid #5a5a5a; border-width: 1px 0 0 1px; transform: rotate(45deg); }
   #drives.open { display: block; }
@@ -269,8 +267,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
 const svg = $("#slate"), stage = $("#stage");
 const W = 1920, H = 1080;
-const VX = -44.2, VY = 127, VW = 1882.35, VH = 1058.82, U = W / VW;   // finestra del disegno sulle coordinate della foto
-const px = x => (x - VX) * U, py = y => (y - VY) * U;                 // coordinate del disegno -> pixel della base
+const VX = -44.2, VY = 127, VW = 1882.35, VH = 1058.82, U = W / VW;   // the drawing's window on the coordinates of the photo
+const px = x => (x - VX) * U, py = y => (y - VY) * U;                 // coordinates of the drawing -> pixels of the base
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rad = d => d * Math.PI / 180;
 const polar = (cx, cy, r, deg) => [cx + Math.sin(rad(deg)) * r, cy - Math.cos(rad(deg)) * r];   // 0 gradi = in alto, orario
@@ -282,9 +280,9 @@ const C = {
 };
 
 // ---------------------------------------------------------------- base 1920x1080, scalata alla finestra
-// La barra passa dietro lo schermo della console: i suoi due lati stanno negli spazi liberi. Se la finestra e' troppo
-// piccola perche' ci stiano, la console si sposta tutta sotto la barra.
-let K = 1, OX = 0, OY = 0; const onFit = [], SIDE = 86;                  // SIDE: dove comincia il fianco del selettore, a destra dello schermo
+// The bar passes behind the console's screen: its two sides are in the free spaces. If the window is too
+// small for them, the whole console moves under the bar.
+let K = 1, OX = 0, OY = 0; const onFit = [], SIDE = 86;                  // SIDE: where the side of the selector starts, to the right of the screen
 function fit() {
   const w = innerWidth, h = innerHeight, sides = [$("#bar-l"), $("#bar-r")], BAR = $("#strip").offsetHeight;
   document.body.classList.remove("tight", "tighter");
@@ -295,14 +293,14 @@ function fit() {
   }
   if (oy >= BAR) for (const c of ["tight", "tighter"]) if (sides[0].scrollWidth + sides[1].scrollWidth > w) document.body.classList.add(c);
   OX = ox; OY = oy; stage.style.transform = `translate(${ox}px, ${oy}px) scale(${K})`;
-  // i livelli "will-change" restano alla nitidezza della scala in cui sono nati: si rifanno a ogni cambio
+  // "will-change" layers keep the sharpness of the scale they were made at: they are made again at each change
   stage.classList.remove("live"); requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add("live")));
   for (const f of onFit) f();
 }
 addEventListener("resize", fit);
-// la barra cambia larghezza quando arrivano i suoi testi: si rifanno i conti solo se cambia davvero
+// the bar changes width when its texts arrive: everything is worked out again only if it really changes
 { let was = 0; const o = new ResizeObserver(() => { const now = $("#bar-l").offsetWidth + $("#bar-r").offsetWidth; if (Math.abs(now - was) > 12) { fit(); was = $("#bar-l").offsetWidth + $("#bar-r").offsetWidth; } }); o.observe($("#bar-l")); o.observe($("#bar-r")); }
-// punto del puntatore nelle coordinate del disegno
+// the pointer in the coordinates of the drawing
 function sp(e) { const r = svg.getBoundingClientRect();
   return { x: VX + (e.clientX - r.left) * VW / r.width, y: VY + (e.clientY - r.top) * VH / r.height }; }
 
@@ -329,19 +327,19 @@ function tag(p, x, y, txt, filled = true, size = 6.6, cls = "") {
   box(p, x, y, w, h, 2.4, filled ? { fill: C.tag } : { fill: "none", stroke: C.text, "stroke-width": .8 });
   T(p, x, y + .3, txt, size, "middle", { fill: filled ? "#0b0b0d" : C.text, "font-weight": 700 });
 }
-// marchio con i contorni veri (logos.js), centrato e largo w; se il file manca, il nome scritto
+// a brand's name, w wide, with the outlines of logos.js if there is such a file; here it is written
 function logo(p, name, x, y, w, fill, or, o = {}) {
   const l = window.LOGOS?.[name]; if (!l) return or && T(p, x, y, or, w / or.length * 1.75, "middle", { fill, "font-weight": 700 });
   const k = w / l[0]; return S("path", { d: l[2], fill, transform: `translate(${x - w / 2} ${y - l[1] * k / 2}) scale(${k})`, ...o }, p);
 }
-// titolo di sezione con righe ai lati: ── MIC ──
+// section title with lines on its sides: ── MIC ──
 function heading(p, x, y, txt, x0, x1, size = 8.6) {
   const half = txt.length * size * .35 + 5;
   if (x0 < x - half) L(p, x0, y, x - half, y);
   if (x1 > x + half) L(p, x + half, y, x1, y);
   T(p, x, y, txt, size, "middle", { "font-weight": 700 });
 }
-// simboli dei tasti, disegnati (i caratteri cambierebbero da un PC all'altro)
+// the symbols on the keys, drawn (characters would change from one computer to another)
 function icon(p, what, x, y, s, fill = C.white) {
   const tri = (cx, dir) => `M${cx + dir * s * .5},${y} L${cx - dir * s * .42},${y - s * .56} V${y + s * .56} Z`;
   const bar = (cx, w = .2) => `M${cx - s * w / 2},${y - s * .56} h${s * w} v${s * 1.12} h${-s * w} Z`;
@@ -364,15 +362,15 @@ defs.innerHTML = grad("g-body", [[0, "#1d1d20"], [.5, "#151517"], [1, "#101012"]
   <radialGradient id="g-platter" cx=".5" cy=".5" r=".5"><stop offset=".5" stop-color="#1d1d20"/><stop offset=".9" stop-color="#141416"/><stop offset="1" stop-color="#0c0c0e"/></radialGradient>
   <pattern id="p-brush" width="7" height="60" patternUnits="userSpaceOnUse"><path d="M1 0V60M3.5 0V34M5.6 20V60" stroke="#fff" stroke-width=".5" opacity=".035"/></pattern>`;
 
-// scritta che compare sopra il comando mentre lo si muove
+// the text that appears over a control while it is moved
 const sayEl = $("#say"); let sayT = 0;
 function say(x, y, txt) { sayEl.textContent = txt; sayEl.style.left = px(x) + "px"; sayEl.style.top = py(y) + "px";
   sayEl.style.display = "block"; clearTimeout(sayT); sayT = setTimeout(() => sayEl.style.display = "none", 900); }
 
 // ---------------------------------------------------------------- comandi al firmware
 // Un WebSocket sempre aperto: i comandi partono appena succedono, nell'ordine giusto, e dalla stessa via tornano spie,
-// livelli e stato. Se il collegamento fosse intasato i movimenti ancora in attesa della stessa manopola si fondono
-// nell'ultimo valore (gli scatti si sommano), ma mai scavalcando un tasto.
+// levels and status. If the connection is clogged, movements of the same knob still waiting are merged
+// into the last value (clicks are added up), but never past a key.
 const link = { ws: null, up: false, rtt: 0, on: {} };
 const out = []; let sending = false;
 function post(path, body, merge) {
@@ -382,7 +380,7 @@ function post(path, body, merge) {
   out.push([path, body, merge]); if (!sending) { sending = true; queueMicrotask(flush); }
 }
 function flush() {
-  if (!link.up) { out.length = 0; sending = false; return; }      // senza bridge i comandi non hanno dove andare
+  if (!link.up) { out.length = 0; sending = false; return; }      // without the bridge the commands have nowhere to go
   if (link.ws.bufferedAmount > 2048) { setTimeout(flush, 4); return; }
   while (out.length) link.ws.send(JSON.stringify(out.splice(0, 200).map(([p, b]) => [p, b])));
   sending = false;
@@ -397,19 +395,19 @@ function flush() {
 })();
 setInterval(() => { if (link.up) link.ws.send(JSON.stringify({ ping: performance.now() })); }, 1000);
 const press = (keys, op) => keys.forEach(([key, ch]) => post("/api/key", { key, op, ch }));
-// posizione di manopole e fader (analog) o degli interruttori (value), come la manda il pannello vero: operazione 5
+// position of knobs and faders (analog) or of switches (value), as the real panel sends it: operation 5
 const setAnalog = (keys, v) => keys.forEach(([key, ch]) => post("/api/key", { key, op: 5, ch, analog: +v.toFixed(4) }, `a${key}.${ch}`));
 const setSwitch = (key, ch, value) => post("/api/key", { key, op: 5, ch, value });
 const turnTicks = (key, ch, ticks) => post("/api/turn", { key, ch, ticks }, `t${key}.${ch}`);
-const onPanel = {};      // "tasto.canale" -> disegna la posizione ricordata dal bridge (/api/panel)
-const controls = [];     // elenco dei comandi, per le prove automatiche
+const onPanel = {};      // "key.channel" -> draws the position remembered by the bridge (/api/panel)
+const controls = [];     // list of the controls, for automatic tests
 
 const latched = new Set();   // tasti/tocchi tenuti con Ctrl
 document.addEventListener("keyup", e => { if (e.key === "Control") [...latched].forEach(f => f()); });
 addEventListener("blur", () => [...latched].forEach(f => f()));
 
-// SHIFT di un deck: puo' tenerlo giu' la tastiera (Maiusc, tutti e due i deck), un clic sul tasto SHIFT (resta attivo
-// finche' non lo si ripreme) o il tasto destro su un altro tasto. Al firmware arriva una pressione sola.
+// SHIFT of a deck: it can be held by the keyboard (Shift, both decks), by a click on the SHIFT button (it stays on
+// until it is pressed again) or by the right button of the mouse on another key. The firmware gets a single press.
 const shift = { 1: new Set(), 2: new Set() };
 function holdShift(ch, who, on) {
   const s = shift[ch], was = s.size; on ? s.add(who) : s.delete(who);
@@ -428,7 +426,7 @@ function shiftKey(g, ch) {
 }
 svg.addEventListener("contextmenu", e => e.preventDefault());
 
-// il deck di cui serve SHIFT per la seconda funzione di un tasto (0 = non ne ha): i tasti dei deck, e TAP (uno dei due)
+// the deck whose SHIFT a key's second function needs (0 = it has none): the decks' keys, and TAP (either)
 const shiftOf = ([key, ch]) => key === 0x4492 ? 1 : ch > 0 && key >= 0x4100 && key < 0x4400 ? ch : 0;
 function pressable(g, keys, name) {
   g.classList.add("ctl"); S("title", {}, g).textContent = name; controls.push({ name, kind: "tasto", g, keys });
@@ -444,7 +442,7 @@ function pressable(g, keys, name) {
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, up);
   return g;
 }
-// trascinamento con cattura del puntatore: start(e) puo' rifiutare con false
+// dragging with the pointer captured: start(e) can refuse with false
 function draggable(g, { start, move, end }) {
   g.classList.add("ctl"); let on = false;
   g.addEventListener("pointerdown", e => { e.preventDefault(); if (on || e.button || start(e) === false) return;
@@ -453,18 +451,18 @@ function draggable(g, { start, move, end }) {
   const stop = () => { if (!on) return; on = false; g.classList.remove("down"); if (end) end(); };
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, stop);
 }
-// Lo schermo mostra le onde quando sono spente le spie di SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH e MENU. Li' il selettore
-// fa lo zoom (orario = piu' vicino), nelle liste scende. Con la rotella: su = piu' vicino, oppure riga sopra.
+// The screen shows the waveforms when the lamps of SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH and MENU are off. There the selector
+// zooms (clockwise = closer), in the lists it goes down. With the wheel: up = closer, or the row above.
 let waveView = true;
 const rotary = up => waveView ? up : -up;
-const wheelTurn = turn => { let left = 0, at = 0;            // un touchpad manda tanti passi piccoli: si sommano
+const wheelTurn = turn => { let left = 0, at = 0;            // a touchpad sends many small steps: they are added up
   return e => { e.preventDefault(); if (e.ctrlKey) return; const d = e.deltaMode ? e.deltaY * 40 : e.deltaY; if (e.timeStamp - at > 250 || d * left < 0) left = 0; at = e.timeStamp;
     left += d; const n = Math.abs(d) >= 50 ? Math.sign(d) : Math.trunc(left / 50); if (n) { left = 0; turn(rotary(-n)); } }; };
 const onWheel = (g, fn) => g.addEventListener("wheel", e => { e.preventDefault(); fn(e.deltaY < 0 ? 1 : -1, e); }, { passive: false });
 
 // ---------------------------------------------------------------- spie (dal firmware, /api/leds)
-// Ogni spia e' uno strato "acceso" sopra il disegno spento: colore del firmware (RGB) o di default, luminosita' piena o
-// attenuata. Chi lampeggia sta acceso e poi spento per il periodo detto dal firmware, tutti sullo stesso orologio.
+// Every lamp is a "lit" layer over the unlit drawing: the firmware's colour (RGB) or a default one, full brightness or
+// dimmed. Those that blink are on and then off for the period the firmware says, all by the same clock.
 const lamps = []; let blinkers = [];
 function lamp(id, slot, el, color, how = "fill", ops = [1, .42]) {
   [].concat(el).forEach(e => { e.style.opacity = 0; e.setAttribute(how, color); lamps.push({ id, slot, el: e, color, how, ops, was: "", on: 0, cur: 0, per: 0 }); });
@@ -477,7 +475,7 @@ function applyLamps(leds) {
     if (is === l.was) continue;
     l.was = is; changed = true; l.on = l.per = 0;
     if (is) {
-      // un LED blu o rosso puro sullo schermo del PC sembra piu' spento che sulla console: si schiarisce di un quarto
+      // a pure blue or red LED looks dimmer on a computer's screen than on the console: it is lightened by a quarter
       l.el.setAttribute(l.how, v[2] || v[3] || v[4] ? `rgb(${v.slice(2, 5).map(c => Math.round(c + (255 - c) * .24))})` : l.color);
       l.on = l.ops[v[1] === 1 ? 1 : 0]; l.per = v[0] === 2 ? v[5] || 500 : 0;
     }
@@ -486,7 +484,7 @@ function applyLamps(leds) {
   if (changed) blinkers = lamps.filter(l => l.per);
 }
 const blink = now => { for (const l of blinkers) shine(l, Math.floor(now / l.per) & 1 ? 0 : l.on); };
-// alone di luce: lo stesso bordo piu' largo e trasparente (i filtri di sfocatura costano a ogni ridisegno)
+// a halo of light: the same edge, wider and transparent (blur filters cost at every redraw)
 function halo(p, make, w) { const g = S("g", { fill: "none" }, p);
   for (const [k, o] of [[4.2, .1], [2.6, .2], [1, 1]]) { const e = make(g); e.setAttribute("stroke-width", w * k); e.setAttribute("stroke-opacity", o); }
   return g; }
@@ -534,7 +532,7 @@ function rectKey(o) {
 }
 
 // ---------------------------------------------------------------- manopole
-// r = raggio del corpo; ring = corona bianca (EQ); silver = metallo chiaro (TRIM e COLOR); scale = raggio della scala a punti
+// r = radius of the body; ring = white ring (EQ); silver = light metal (TRIM and COLOR); scale = radius of the dotted scale
 const KNOB = {
   eq:    { r: 14.6, ring: 17.6, scale: 23 },
   trim:  { r: 14.6, silver: true, scale: 21.5 },
@@ -546,7 +544,7 @@ const KNOB = {
 const gear = (r0, r1, n = 14) => { const p = 360 / n, pts = [];
   for (let i = 0; i < n; i++) for (const [a, r] of [[-.42, r0], [-.24, r1], [.24, r1], [.42, r0]]) pts.push(polar(0, 0, r, (i + a) * p).map(v => v.toFixed(2)).join());
   return "M" + pts.join("L") + "Z"; };
-// o: x, y, type, keys, def, name, ends [min, max], enc (encoder a scatti), onSet (comando solo della pagina), note
+// o: x, y, type, keys, def, name, ends [min, max], enc (encoder with clicks), onSet (a control of the page only), notes
 function knob(o) {
   const st = KNOB[o.type], { x, y, keys } = o, g = S("g", {}, svg), far = st.scale || st.arcs || st.r;
   if (st.scale) for (let i = -5; i <= 5; i++) {
@@ -554,7 +552,7 @@ function knob(o) {
     if (Math.abs(i) === 5) { const p = polar(x, y, st.scale - 5.4, a), q = polar(x, y, st.scale + 2.4, a); L(g, ...p, ...q, 1, C.text); }
     else if (!(o.skip || []).includes(i)) disc(g, ...polar(x, y, st.scale, a), i ? .95 : 1.15, C.text);
   }
-  if (st.arcs) for (const s of [-1, 1]) {   // COLOR: due arcate che si allargano verso LOW e HI
+  if (st.arcs) for (const s of [-1, 1]) {   // COLOR: two arcs that widen towards LOW and HI
     const pts = [], back = []; for (let t = 0; t <= 1.001; t += .05) { const a = s * (6 + 134 * t); pts.push(polar(x, y, st.arcs + .4 + 1.2 * t, a)); back.unshift(polar(x, y, st.arcs - .4 - 1.2 * t, a)); }
     P(g, "M" + pts.concat(back).map(q => q.map(v => v.toFixed(2)).join()).join("L") + "Z", { fill: C.text, stroke: "none" });
   }
@@ -564,7 +562,7 @@ function knob(o) {
   disc(g, x, y + 1.6, (st.ring || st.r) + 1.6, "#000", { opacity: .55 });
   if (st.ring) { disc(g, x, y, st.ring, "#0a0a0c"); ring(g, x, y, st.ring - .9, 1.9, "#e8e8ec"); }
   const face = S("g", { class: "face" }, g);
-  const body = S("g", {}, face);   // ruota con la posizione
+  const body = S("g", {}, face);   // turns with the position
   S("path", { d: gear(st.r * .9, st.r, 16), fill: st.silver ? "#77777f" : "#222226", stroke: "#0a0a0c", "stroke-width": .6 }, body);
   disc(face, x, y, st.r * .8, st.silver ? "url(#g-silver)" : "url(#g-knob)", { stroke: "#0a0a0c", "stroke-width": .5 });
   const mark = S("g", {}, face);
@@ -588,7 +586,7 @@ function knob(o) {
   return g;
 }
 
-// selettore rotativo a posizioni: items = [[valore per il firmware, nome, angolo, x, y, ancoraggio, larghezza]]
+// rotary selector with positions: items = [[value for the firmware, name, angle, x, y, anchor, width]]
 function selector(o) {
   const { x, y, R, items, key } = o, g = S("g", {}, svg);
   let pos = 0;
@@ -633,7 +631,7 @@ function slide(o) {
   onWheel(g, d => set(pos + d));
 }
 
-// cursori. geo: { x, y } del centro della corsa, len, horiz; min/max = valori ai due estremi (alto o sinistra = primo)
+// faders. geo: { x, y } of the middle of the travel, len, horiz; min/max = values at the two ends (top or left = the first)
 function slider(g, o) {
   const { x, y, len, horiz, cap, keys, name } = o, [vA, vB] = o.range;
   let v = o.def;
@@ -641,7 +639,7 @@ function slider(g, o) {
   const set = n => { n = clamp(n, Math.min(vA, vB), Math.max(vA, vB)); if (n !== v) { v = n; draw(); setAnalog(keys, v); } };
   onPanel[keys[0].join(".")] = ([, a]) => { v = a; draw(); };
   draw(); S("title", {}, g).textContent = name; controls.push({ name, kind: "fader", g, keys, x, y, len, horiz, range: o.range });
-  // si trascina dal punto in cui si prende la testa; un clic sulla corsa la porta li'
+  // it is dragged from where the cap is taken; a click on the track brings it there
   let grab = 0; const along = e => { const q = sp(e); return horiz ? q.x - x : q.y - y; };
   const pos = () => ((v - vA) / (vB - vA) - .5) * len, go = p => set(vA + (p / len + .5) * (vB - vA));
   draggable(g, { start: e => { const p = along(e); grab = Math.abs(p - pos()) <= o.half ? p - pos() : 0; if (!grab) go(p); }, move: e => go(along(e) - grab) });
@@ -681,7 +679,7 @@ function tempoFader(x, ch) {
   slider(g, { x, y, len, cap, half: 24, keys: [[0x4109, ch]], range: [-1, 1], def: 0, name: `TEMPO deck ${ch}` });
 }
 
-// pad gommoso: bordo e riempimento del colore che dice il firmware (RGB)
+// rubber pad: edge and filling in the colour the firmware says (RGB)
 function pad(x, y, n, ch) {
   const g = S("g", {}, svg), s = 55;
   box(g, x, y, s + 5, s + 5, 5, { fill: C.well, stroke: "#2c2c31", "stroke-width": .8 });
@@ -692,9 +690,9 @@ function pad(x, y, n, ch) {
 }
 
 // ---------------------------------------------------------------- il jog
-// Corona girevole con le conche per le dita, piatto, display centrale. Piatto = tocco (scratch in VINYL), corona = pitch bend.
+// A turning ring with the dimples for the fingers, the platter, the display in the middle. Platter = touch (scratch in VINYL), ring = pitch bend.
 const jogs = {}; let jogAdjust = [0, .5, .5];
-function spinLayer(cx, cy, r, cls = "") {   // livello HTML a parte che ruota su se stesso
+function spinLayer(cx, cy, r, cls = "") {   // an HTML layer of its own that turns on itself
   const e = S("svg", { class: "spin " + cls, viewBox: `${-r} ${-r} ${2 * r} ${2 * r}` });
   Object.assign(e.style, { left: px(cx - r) + "px", top: py(cy - r) + "px", width: 2 * r * U + "px", height: 2 * r * U + "px" });
   $("#backdrop").before(e); return e;
@@ -715,7 +713,7 @@ function jog(cx, cy, ch) {
     const p = polar(cx, cy, RP - 1, a - w), q = polar(cx, cy, RP - 1, a + w); P(g, `M${cx},${cy} L${p} A${RP - 1},${RP - 1} 0 0 1 ${q} Z`, { fill: "#fff", stroke: "none", opacity: o }); }
   ring(g, cx, cy, RP, 1.4, "#5c5c64");
   const touchRing = halo(g, q => S("circle", { cx, cy, r: RP - 1.5 }, q), 1.6); touchRing.setAttribute("stroke", "#3fb6ff"); touchRing.style.opacity = 0;
-  // la corona che gira
+  // the ring that turns
   const spin = spinLayer(cx, cy, R - 4), rm = (RP + R - 4) / 2;
   P(spin, `M0,${-(R - 5)} A${R - 5},${R - 5} 0 1 1 -.01,${-(R - 5)} Z M0,${-RP - 1} A${RP + 1},${RP + 1} 0 1 0 .01,${-RP - 1} Z`, { fill: "#1c1c20", stroke: "#47474e", "stroke-width": .8, "fill-rule": "evenodd" });
   for (let i = 0; i < 20; i++) {
@@ -724,13 +722,13 @@ function jog(cx, cy, ch) {
     S("ellipse", { cx: ox, cy: oy, rx: 13.6, ry: 7.8, transform: t, fill: "#19191d" }, spin);
     for (const [d, r] of [[0, rm + 9], [-1.8, rm], [1.8, rm], [0, rm - 9]]) disc(spin, ...polar(0, 0, r, a + 9 + d), 1.15, "#34343a");
   }
-  // display: scritte accese dalle spie del deck, corona bianca che gira quando il brano suona
+  // display: words lit by the deck's lamps, a white ring that turns while the track plays
   const RD = 74, d = S("g", { class: "jd" }, g);
   disc(d, cx, cy, RD, "#040405", { stroke: "#26262b", "stroke-width": 1.4 });
   const id = "jc" + ch; disc(S("clipPath", { id }, defs), cx, cy, 60, "#fff");
   box(S("g", { "clip-path": `url(#${id})` }, d), cx, cy, 124, 49, 0, { fill: "#1c6fc4" }); disc(d, cx, cy, 46, "#040405");
   disc(d, cx, cy, 32, "#17171b"); disc(d, cx, cy, 31, "#1d1d22", { stroke: "#3a3a42", "stroke-width": .8 }); T(d, cx, cy - 5, "DECK", 6, "middle", { fill: "#7a7a84" }); T(d, cx, cy + 6, ch, 14, "middle", { fill: "#a4a4ae", "font-weight": 700 });
-  // copertina del brano caricato, ferma, dentro la corona bianca: e' quella che il firmware manda al display del jog
+  // cover art of the loaded track, still, inside the white ring: it is the one the firmware sends to the jog's display
   const RA = 32.5; disc(S("clipPath", { id: "ja" + ch }, defs), cx, cy, RA, "#fff");
   const cover = S("image", { x: cx - RA, y: cy - RA, width: 2 * RA, height: 2 * RA, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#ja${ch})` }, d); cover.style.display = "none"; let coverMark = "";
   const mark = spinLayer(cx, cy, 45, "jm"), circ = 2 * Math.PI * 38.5;
@@ -746,9 +744,9 @@ function jog(cx, cy, ch) {
   for (const s of [-1, 1]) for (const [r, a0, a1] of [[62.5, 15, 34], [62.5, 146, 157]]) {
     const p = polar(cx, cy, r, s * a0), q = polar(cx, cy, r, s * a1); P(d, `M${p} A${r},${r} 0 0 ${s > 0 ? 1 : 0} ${q}`, { stroke: "#6a6a74", "stroke-width": .9 }); }
 
-  // Il firmware vuole la velocita' del piatto (vedi Jog in rx3_web.py): 200 gradi al secondo = 1,0, cioe' un giro in 1,8 s
-  // come un disco a 33 1/3 giri; orario = avanti. Si misura sugli ultimi 24 ms di movimento e si manda a ogni movimento;
-  // quando la mano si ferma un solo 0 (piatto tenuto fermo = brano fermo, se toccato).
+  // The firmware wants the platter's speed (see Jog in rx3_web.py): 200 degrees a second = 1.0, that is one turn in 1.8 s
+  // like a record at 33 1/3 rpm; clockwise = forwards. It is measured over the last 24 ms of movement and sent at each movement;
+  // when the hand stops, a single 0 (platter held still = track still, if touched).
   const WIN = 24, moves = []; let sentZero = true, angle = 0, disp = 0, last = null, top = false, coast = 0, t0 = 0;
   const sendSpeed = speed => { post("/api/jog", { ch, speed }, "j" + ch); sentZero = speed === 0; };
   const speedNow = () => { const now = performance.now(); while (moves.length && now - moves[0][0] > WIN) t0 = moves.shift()[0];
@@ -758,9 +756,9 @@ function jog(cx, cy, ch) {
   setInterval(tell, 12);
   const show = () => { spin.style.transform = `rotate(${angle}deg)`; mark.style.transform = `rotate(${angle + disp}deg)`; };
   const turn = deg => { const now = performance.now(); if (!moves.length) t0 = now - 8; angle += deg; moves.push([now, deg]); show(); tell(); };
-  // step: ogni fotogramma. In play la corona bianca gira a 33 1/3 giri (al contrario in REV); lasciato in corsa, il jog
-  // rallenta da solo: tanto con JOG ADJUST su LIGHT, quasi subito su HEAVY.
-  jogs[ch] = { playing: false, dir: 1, art(mark) {     // si cambia solo a immagine pronta, cosi' non lampeggia
+  // step: every frame. While playing the white ring turns at 33 1/3 rpm (the other way in REV); let go while running, the jog
+  // slows down by itself: a long way with JOG ADJUST at LIGHT, almost at once at HEAVY.
+  jogs[ch] = { playing: false, dir: 1, art(mark) {     // changed only when the picture is ready, so that it does not blink
     if (mark === coverMark) return; coverMark = mark; if (!mark) { cover.style.display = "none"; return; }
     const im = new Image(), src = `/api/art?deck=${ch}&v=${mark}`; im.src = src;
     im.decode().then(() => { if (mark === coverMark) { cover.setAttribute("href", src); cover.style.display = ""; } }, () => { if (mark === coverMark) cover.style.display = "none"; }); }, step(dt) {
@@ -788,7 +786,7 @@ S("rect", { x: 652, y: 520, width: 491, height: 657, rx: 3, fill: "url(#g-gloss)
 for (const [a, b] of [[82, 652], [1143, 1708]]) { L(svg, a, 490, b, 490, 1.2, "#4a4a52"); L(svg, a, 491.6, b, 491.6, 1, "#000"); }
 L(svg, 90, 1177.5, 1700, 1177.5, 1, "#3a3a42");
 
-// ================================================================ i deck (identici, il destro spostato di 1049)
+// ================================================================ the decks (identical, the right one moved by 1049)
 function deck(ox, ch) {
   const X = x => ox + x, k = (...ks) => ks.map(v => [v, ch]), n = t => `${t} deck ${ch}`;
   // loop, richiamo dei punti, DELETE e MEMORY
@@ -854,10 +852,10 @@ deck(0, 1); deck(1049, 2);
 
 // ================================================================ fascia MIC
 heading(svg, 348, 369, "MIC", 164, 533); 
-// pulsante di accensione, come nella foto ufficiale: un tasto sul bordo posteriore fra due alette, e la stampa sopra MIC che lo indica.
-// Si preme anche dal simbolo. La console vera non ha una spia di accensione.
+// the power button, as on the real console: a key on the rear edge between two fins, and the print above MIC that points to it.
+// The symbol can be pressed too. The real console has no power lamp.
 const pwr = S("g", { id: "pwr", class: "ctl", role: "switch", tabindex: 0, "aria-label": "Console power", "aria-checked": true }, svg), pwrTip = S("title", {}, pwr);
-{ S("rect", { x: 300, y: 318, width: 80, height: 21.4 }, S("clipPath", { id: "pwr-cut" }, svg));                      // la parte del tasto dentro il mobile non si vede
+{ S("rect", { x: 300, y: 318, width: 80, height: 21.4 }, S("clipPath", { id: "pwr-cut" }, svg));                      // the part of the key inside the body is not seen
   const back = S("g", { "clip-path": "url(#pwr-cut)" }, pwr), key = S("g", { class: "key" }, back);
   S("rect", { class: "rim", x: 321.4, y: 333, width: 32.4, height: 14, rx: 1, fill: "#46464c", stroke: "#050506", "stroke-width": 1.2 }, key);
   S("rect", { class: "face", x: 322.4, y: 333.8, width: 30.2, height: 12, fill: "#46464c" }, key);
@@ -882,23 +880,23 @@ for (const [i, x] of [[1, 439], [2, 506]]) { T(svg, x, 396, "MIC " + i, 7);
 logo(svg, "rekordbox", 1354, 390.5, 100, C.white, "rekordbox"); logo(svg, "serato", 1354, 417, 59, C.white, "serato");
 T(svg, 1354, 443, "MP3 ⁄ AAC ⁄ WAV ⁄ AIFF ⁄ FLAC", 8, "middle", { "font-style": "italic", "font-weight": 700, textLength: 97, lengthAdjust: "spacingAndGlyphs" });
 const usbSlots = {}, usbState = {}, usbLed = {}, usbStops = {};
-// USB STOP, come sulla console vera: tenendolo premuto il firmware chiude l'unita', la spia lampeggia e poi si spegne. Allora si puo'
-// tirare fuori la chiavetta: qui esce da sola. Rilasciato prima, la spia torna fissa e non succede nulla.
+// USB STOP, as on the real console: while it is held the firmware closes the drive, the lamp blinks and then goes off. Then the
+// drive can be pulled out: here it comes out by itself. Released earlier, the lamp is steady again and nothing happens.
 function usbStop(slot, g) {
   const down = () => g.classList.contains("down");
-  const s = usbStops[slot] = { armed: false, lit: false, t0: 0, check() {          // a ogni cambio della spia, e 2 secondi dopo la pressione
+  const s = usbStops[slot] = { armed: false, lit: false, t0: 0, check() {          // at each change of the lamp, and 2 seconds after the press
     const led = usbLed[slot] || 0; if (!s.armed) return;
     if (!usbState[slot]?.inserted || !powered || !down() && led === 1) s.armed = false;
     else if (led) s.lit = true; else if (s.lit || down() && performance.now() - s.t0 >= 2000) { s.armed = false; ejectUsb(slot); } } };
   g.addEventListener("pointerdown", () => { if (s.armed || !down() || !ready) return; Object.assign(s, { armed: true, lit: !!usbLed[slot], t0: performance.now() }); setTimeout(s.check, 2050); });
-  // rilasciato: se la spia non lampeggia piu', o non c'era, era solo un tocco. Se lampeggia il firmware sta gia' chiudendo l'unita'
+  // released: if the lamp no longer blinks, or was not on, it was only a touch. If it blinks the firmware is already closing the drive
   const up = () => setTimeout(() => { if (!down() && usbLed[slot] !== 2) s.armed = false; }, 400);
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) g.addEventListener(ev, up);
 }
 function usbSlot(x, slot) {
   T(svg, x + 7.5, 358, "USB " + slot, 8); logo(svg, "usb", x - 14.5, 358, 13.6, C.text); T(svg, x - 8, 367.4, "5V", 6.2, "end"); T(svg, x + 9, 367.4, "1A", 6.2, "start");
   L(svg, x - 6, 366, x + 6, 366, .9, C.text); L(svg, x - 6, 368.6, x + 6, 368.6, .9, C.text, { "stroke-dasharray": "2.8 1.8" });
-  // la porta della foto: cornice chiara, sportellino con l'incavo per il dito. La chiavetta entra dritta: da sopra si vede il fondo
+  // the port of the photo: a light frame, a door with the hollow for the finger. The drive goes in upright: from above its end is seen
   const g = S("g", { class: "ctl port", role: "button", tabindex: 0 }, svg), title = S("title", {}, g), y = 395.8;
   box(g, x, y, 53, 49, 3, { fill: "transparent" }); box(g, x, y, 45.4, 41.6, 1.8, { class: "rim", fill: "#040405", stroke: "#4f4f56", "stroke-width": 2.2 });
   const flap = S("g", { class: "flap" }, g); box(flap, x, 377.6, 40, 2.6, .4, { fill: "#1d1d20" });
@@ -910,7 +908,7 @@ function usbSlot(x, slot) {
   g.addEventListener("keydown", e => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat && usePort(slot)) $("#drives .drive:not(:disabled)")?.focus(); });
   usbSlots[slot] = { x, y, there: false, set(on, text) { this.there = on; g.classList.toggle("in", on); const say = `USB ${slot}: ${text}`; if (title.textContent !== say) { title.textContent = say; g.setAttribute("aria-label", say); } } };
   usbSlots[slot].set(false, "vuota");
-  // spia della presa: lampeggia mentre legge o suona, fissa se pronta
+  // the port's lamp: blinks while reading or playing, steady when ready
   L(svg, x - 10, 429, x + 10, 429, 2.2, "#4a171b"); lamp(49, slot, halo(svg, q => S("path", { d: `M${x - 10},429 H${x + 10}` }, q), 2), C.led, "stroke");
   T(svg, x, 441, "—USB STOP", 7.4); usbStop(slot, roundKey({ x, y: 460, R: 9.6, face: .84, keys: [[0x8002, slot]], name: `USB STOP ${slot}: hold to eject the drive` }));
 }
@@ -936,7 +934,7 @@ const nav = (x, y, legend, ty, key, name, size = 6.4) => { const g = S("g", {}, 
 nav(1190, 276, "BACK", 265, 0x420d, "BACK"); P(svg, "M1180,277.5 Q1190,272.5 1201,271", { stroke: "#5a5a62", "stroke-width": 1.4, "stroke-linecap": "round", "pointer-events": "none" }); nav(1228, 276, "TAG TRACK\n/REMOVE", 265, 0x420e, "TAG TRACK / REMOVE", 5.5);
 nav(1190, 395, "•TRACK\nFILTER\n—EDIT", 405.5, 0x420f, "TRACK FILTER (a lungo: EDIT)"); nav(1228, 395, "SHORT\nCUT", 405.5, 0x0210, "SHORTCUT");
 let turnSelector = null;
-(() => {   // la manopola del browser: gira a scatti, si preme
+(() => {   // the browser's knob: it turns with clicks, and can be pressed
   const x = 1209, y = 335, g = S("g", {}, svg), keys = [[0x420c, 0]];
   disc(g, x, y + 2, 50.6, "#000", { opacity: .6 }); disc(g, x, y, 49.6, "#17171a", { stroke: "#4a4a52", "stroke-width": 1.2 }); for (const r of [45, 40, 35]) ring(g, x, y, r, .8, "#26262b");
   ring(g, x, y, 27.4, 3.4, "#f0f0f2"); disc(g, x, y, 24.6, "#0b0b0d");
@@ -945,7 +943,7 @@ let turnSelector = null;
   let angle = 0, y0 = 0, moved = false; const draw = () => body.setAttribute("transform", `translate(${x} ${y}) rotate(${angle})`); draw();
   const turn = turnSelector = d => { angle += d * 18; draw(); turnTicks(0x420c, 0, d); };
   S("title", {}, g).textContent = "Selector: scroll or drag to move through the lists and zoom the waveforms, click to confirm"; controls.push({ name: "ROTARY", kind: "encoder", g, keys, x, y });
-  let t0 = 0, down = false;   // premuto finche' non si trascina: la pressione lunga arriva al firmware
+  let t0 = 0, down = false;   // pressed until it is dragged: the long press reaches the firmware
   const up = () => { clearTimeout(t0); if (down) { down = false; press(keys, 2); } };
   draggable(g, { start: e => { y0 = e.clientY; moved = false; t0 = setTimeout(() => { down = true; press(keys, 0); }, 160); },
     move: e => { const n = Math.trunc((e.clientY - y0) / K / 12); if (n && !down) { clearTimeout(t0); moved = true; turn(rotary(-n)); y0 = e.clientY; } },
@@ -960,7 +958,7 @@ T(svg, 1207, 465, "••INST.DOUBLES", 6.4);
 const VU = {}, THR = [-24, -15, -9, -6, -3, 0, 3, 6, 9, 12, 15];
 (() => {
   const xl = 717, xr = 1075, c1 = 817, c2 = 974.5, cm = 896;
-  // linee di separazione: due verticali e i riquadri della colonna sinistra
+  // dividing lines: two vertical ones and the boxes of the left column
   P(svg, "M666,591 H772 V779"); P(svg, "M666,783 H772 V801 M772,820 V934 H666"); P(svg, "M772,938 V1121"); P(svg, "M774,806 l5,4 l-5,4 Z", { fill: C.text, stroke: "none" });
   P(svg, "M1126,591 H1021 V1121 M1021,659.5 H1126");
   // interruttori degli ingressi
@@ -1037,20 +1035,20 @@ const lcd = $("#lcd"), lcdMsg = $("#lcdmsg"), touchDot = $("#touchdot"), backdro
 let bigLcd = false;
 function lcdGeom() {
   const G = bigLcd ? { x: 192, y: 86, w: 1536, h: 960 } : { x: px(LCD.x), y: py(LCD.y), w: LCD.w * U, h: LCD.h * U };
-  // i bordi cadono su pixel interi del monitor: un pixel disegnato e' un pixel acceso, senza un secondo ridimensionamento
+  // the edges fall on whole pixels of the monitor: a drawn pixel is a lit pixel, without a second resizing
   const q = K * devicePixelRatio, snap = (v, o) => (Math.round((o + v * K) * devicePixelRatio) / devicePixelRatio - o) / K;
   const x0 = snap(G.x, OX), y0 = snap(G.y, OY); G.w = snap(G.x + G.w, OX) - x0; G.h = snap(G.y + G.h, OY) - y0; G.x = x0; G.y = y0;
   Object.assign(lcd.style, { left: G.x + "px", top: G.y + "px", width: G.w + "px", height: G.h + "px" });
   lcdMsg.style.left = G.x + G.w / 2 + "px"; lcdMsg.style.top = G.y + G.h / 2 + "px";
   lcd.classList.toggle("big", bigLcd); backdrop.style.display = bigLcd ? "block" : "none"; $("#b-zoom").classList.toggle("on", bigLcd);
-  // il worker disegna gia' alla grandezza in pixel del monitor: rimpicciolito bene, il testo resta leggibile
+  // the worker already draws at the size in pixels of the monitor: well reduced, the text stays readable
   screenWorker?.postMessage({ size: [G.w, G.h].map(v => Math.round(v * q)) });
 }
 let screenWorker = null;
 const toggleBig = () => { bigLcd = !bigLcd; lcdGeom(); };
 backdrop.addEventListener("click", toggleBig); onFit.push(lcdGeom);
 
-// I fotogrammi arrivano a un worker che li disegna da solo (rt-worker.js): 60 al secondo, senza passare da qui.
+// The frames reach a worker that draws them by itself (rt-worker.js): 60 a second, without passing through here.
 const stats = { leds: 0, fps: 0, drawn: 0, lost: 0 };
 screenWorker = new Worker("/rt-worker.js"); let screenUp = null, powered = true, ready = true, booting = false;
 const lcdSay = () => { const t = screenUp === null ? "Connecting to the emulator…" : !screenUp ? "Screen not available, trying again…" : !powered ? "The console is off. The power button is at the back, above MIC" : !ready && !booting ? "The console is starting…" : ""; lcdMsg.style.display = t ? "" : "none"; if (lcdMsg.textContent !== TR(t)) lcdMsg.textContent = TR(t); };
@@ -1076,8 +1074,8 @@ lcd.addEventListener("pointerdown", e => { e.preventDefault(); if (e.button) ret
 lcd.addEventListener("pointermove", e => { if (touching && lcd.hasPointerCapture(e.pointerId)) touchAt(lcdPos(e)); });
 for (const ev of ["pointerup", "pointercancel"]) lcd.addEventListener(ev, () => { if (!touchLatch) touchUp(); });
 
-// ================================================================ VU, come ui::Mixer::MonoLvMeter: sale subito, scende di
-// una tacca ogni 40 ms, il picco resta acceso 2 secondi. Le soglie sono i numeri stampati accanto.
+// ================================================================ VU meters, like ui::Mixer::MonoLvMeter: they rise at once, fall by
+// one step every 40 ms, the peak stays lit for 2 seconds. The thresholds are the numbers printed next to them.
 const setLevel = (name, db) => { VU[name].to = db === null || db === undefined ? 0 : THR.filter(t => db >= t).length; };
 function meterStep(m, now) {
   if (m.to >= m.level) { m.level = m.to; m.tl = now; } else if (now - m.tl >= 40) { m.level--; m.tl = now; }
@@ -1105,7 +1103,7 @@ link.on.leds = d => {
   if (debugLamps) $("#lampdbg").innerHTML = Object.entries(d.leds).map(([k, v]) =>
     `${k.padStart(4)} ${(lampNames[k.split(".")[0]] || "?").padEnd(12)} ${JSON.stringify(v)}`).join("<br>") + `<br>levels ${JSON.stringify(d.levels)} ${JSON.stringify(d.master)}`;
 };
-// posizioni di manopole, fader e interruttori come le ricorda il bridge
+// positions of knobs, faders and switches as the bridge remembers them
 async function restorePanel() {
   try { const r = await fetch("/api/panel"); if (r.ok) for (const [k, v] of Object.entries(await r.json())) if (onPanel[k]) onPanel[k](v); } catch {}
 }
@@ -1118,10 +1116,10 @@ let lastFrame = performance.now();
 })(lastFrame);
 
 // ================================================================ audio
-// Due strade. Se c'e' il programma per Windows (windows/rx3-sound.cpp, avviato da lab.ps1) suona lui, con pochi ms di ritardo,
-// e la pagina gli dice solo cosa vuole (/api/sound). Se non c'e', o non riesce ad aprire la scheda, suona la pagina, cosi':
-// il worker riceve i campioni e li mette in un anello di memoria condivisa, l'AudioWorklet li suona (audio-worklet.js):
-// niente passa da questo thread, quindi trascinare un fader non disturba il suono.
+// Two ways. If the Windows program is there (windows/rx3-sound.cpp, started by the app) it plays, with a few ms of delay,
+// and the page only tells it what it wants (/api/sound). If it is not, or it cannot open the card, the page plays, like this:
+// the worker gets the samples and puts them into a ring of shared memory, the AudioWorklet plays them (audio-worklet.js):
+// nothing passes through this thread, so dragging a fader does not disturb the sound.
 const RING = 32768; let au = null, soundOn = false, native = null, nativeSent = "", heard = false;
 const prefs = Object.assign({ audio: true, src: "master", vol: .8, direct: true, told: false }, JSON.parse(localStorage.getItem("rx3") || "{}"));
 const savePrefs = () => localStorage.setItem("rx3", JSON.stringify(prefs));
@@ -1136,12 +1134,12 @@ async function startPage() {
     me.gain = ctx.createGain(); me.gain.gain.value = prefs.vol ** 2; me.node.connect(me.gain).connect(ctx.destination);
     me.worker = new Worker("/rt-worker.js"); me.worker.postMessage({ sab: me.sab, frames: RING, src: prefs.src });
   } catch (e) { console.error(e); stopPage(); }
-  if (ctx.state === "suspended") ctx.resume().catch(() => {});       // chiuso prima di partire: non e' un errore
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});       // closed before starting: not an error
 }
 function stopPage() { if (!au) return; const a = au; au = null; a.worker?.terminate(); a.ctx.close(); }
 let onAudio = null;
 function applySound() {
-  if (!heard) return;                              // prima si sente dal bridge se il programma c'e'
+  if (!heard) return;                              // first the bridge is asked whether the program is there
   const msg = JSON.stringify({ on: soundOn && powered, src: prefs.src, vol: +(prefs.vol ** 2).toFixed(4), direct: prefs.direct });
   if (native && msg !== nativeSent) { nativeSent = msg; post("/api/sound", JSON.parse(msg), "sound"); }
   if (soundOn && powered && (!native || native.error && !native.kind)) startPage(); else stopPage();
@@ -1150,9 +1148,9 @@ const startAudio = () => { soundOn = true; applySound(); onAudio?.(); }, stopAud
 const setSource = src => { prefs.src = src; savePrefs(); applySound(); au?.worker?.postMessage({ sab: au.sab, frames: RING, src }); };
 const setVolume = v => { prefs.vol = v; savePrefs(); applySound(); if (au?.gain) au.gain.gain.setTargetAtTime(v * v, au.ctx.currentTime, .008); };
 let directAt = -1e9; const setDirect = on => { directAt = performance.now(); prefs.direct = on; savePrefs(); applySound(); showDirect(); };
-// ritardo dell'audio dal firmware alla scheda: la scorta + quello che dichiara la scheda (o il browser)
+// delay of the audio from the firmware to the card: the reserve + what the card (or the browser) declares
 const audioDelay = () => au?.head ? au.head[3] / 44.1 + ((au.ctx.outputLatency || au.ctx.baseLatency || 0) * 1000) : native?.kind ? native.delay : 0;
-// il browser puo' pretendere un gesto prima di far partire il suono: basta il primo clic, ovunque
+// the browser may want a gesture before starting the sound: the first click is enough, anywhere
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (au?.ctx.state === "suspended") au.ctx.resume(); }, true);
 
 // ================================================================ finestra dell'app
@@ -1167,7 +1165,7 @@ const ICON = {
 const ico = n => `<svg viewBox="0 0 ${n === "usb" || n === "folder" ? "22 22" : "20 20"}" aria-hidden="true">${ICON[n]}</svg>`;
 for (const [id, n] of [["zoom", "zoom"], ["shot", "shot"], ["full", "full"], ["help", "help"], ["set", "set"], ["log", "log"], ["restart", "restart"]]) $("#b-" + id).innerHTML = ico(n);
 const esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), it = (v, d = 0) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
-// un clic del mouse non lascia il fuoco sui pulsanti: Invio e frecce restano della console
+// a mouse click does not leave the focus on the buttons: Enter and the arrows stay with the console
 $("#bar").addEventListener("click", e => { if (e.detail) e.target.closest("button, a")?.blur(); });
 
 function toast(text, action, run, ms = 5000) {
@@ -1200,7 +1198,7 @@ $("#o-hc").addEventListener("change", e => post("/api/settings", { hotcue_color:
 $("#o-au").checked = prefs.audio !== false; $("#o-au").addEventListener("change", e => { prefs.audio = e.target.checked; savePrefs(); });
 
 // ---- suono
-// il volume e' la manopola ad arco di rekordbox: 270 gradi, si trascina in su e in giu', rotella e frecce
+// the volume is an arc-shaped knob: 270 degrees, dragged up and down, wheel and arrows
 const vol = $("#vol"), arc = (r, a, b) => { const [x0, y0] = polar(11, 11, r, a), [x1, y1] = polar(11, 11, r, b); return `M${x0},${y0} A${r},${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1},${y1}`; };
 function showVol() { const a = -135 + 270 * prefs.vol, [x0, y0] = polar(11, 11, 6.2, a), [x1, y1] = polar(11, 11, 10.4, a);
   $(".b", vol).setAttribute("d", arc(8.6, -135, 135)); $(".a", vol).setAttribute("d", prefs.vol > .004 ? arc(8.6, -135, a) : ""); $(".c", vol).setAttribute("d", `M${x0},${y0} L${x1},${y1}`);
@@ -1222,7 +1220,7 @@ function showDirect() {
   const b = $("#b-path"), mute = !soundOn || !powered, t = TR(mute ? "Muted" : k && k !== "browser" ? { asio: "ASIO", exclusive: "Direct", shared: "Shared" }[k] || k : "Browser");
   if (b.textContent !== t) b.textContent = t; b.classList.toggle("off", mute);
 }
-function soundStatus(s) {                          // com'e' messo il programma per Windows, dallo stato del bridge
+function soundStatus(s) {                          // how the Windows program is doing, from the bridge's status
   native = s || null; heard = true; if (!native) nativeSent = ""; applySound(); showDirect();
   if (!prefs.told && (native?.kind === "asio" || native?.kind === "exclusive")) { prefs.told = true; savePrefs();
     toast("The sound goes straight to the sound card: other apps are silent while the console plays", "Share the card", () => setDirect(false), 15000); }
@@ -1234,7 +1232,7 @@ showVol(); showSrc(); onAudio(); if (prefs.audio !== false) startAudio();
 // ---- schermo, foto, schermo intero, riavvio
 $("#b-zoom").addEventListener("click", toggleBig);
 $("#b-shot").addEventListener("click", () => toast("Picture saved in the Downloads folder"));
-// dentro l'applicazione Windows (windows/rx3-app.cs) la finestra, lo schermo intero e la chiusura sono suoi
+// inside the app (windows/app.cs, macos/main.swift) the window, the full screen and the closing are the app's
 const app = window.chrome?.webview || null; let appFull = false; const isFull = () => app ? appFull : !!document.fullscreenElement;
 app?.addEventListener("message", e => { if (e.data?.app === "full") { appFull = e.data.on; $("#b-full").classList.toggle("on", appFull); } });
 $("#b-full").addEventListener("click", () => {
@@ -1248,23 +1246,23 @@ function ask(title, text, yes, run, no) { const d = $("#ask"); askNo?.(); askNo 
 $("#ask").addEventListener("close", () => { const yes = $("#ask").returnValue === "yes"; $("#ask").returnValue = ""; const no = askNo; askNo = null; if (yes) askRun(); else no?.(); });
 $("#b-restart").addEventListener("click", () => ask("Restart the console?", "The music stops and the decks are emptied. The console is ready again in about 10 seconds, with the same USB drives.", "Restart the console", () => post("/api/restart", {})));
 
-// ---- interruttore: spegnere e' come togliere la corrente. Chiede conferma solo se si perde qualcosa (un brano in play, una registrazione)
+// ---- the switch: switching off is like cutting the power. It asks only if something would be lost (a track playing, a recording)
 let canPower = false;
 function setPower(on) {
   if (!canPower || on === powered) return; const run = () => post("/api/power", { on }), rec = $("#rec").classList.contains("on");
   if (!on && (rec || jogs[1].playing || jogs[2].playing)) ask("Switch the console off?", rec ? "The recording in progress stops and may be lost." : "The music stops and the decks are emptied. The USB drives stay in.", "Switch the console off", run); else run();
 }
-// l'applicazione si sta chiudendo: "go" = niente da perdere, "ask" = lo chiede la pagina e poi risponde con un messaggio
+// the app is closing: "go" = nothing to lose, "ask" = the page asks and then answers with a message
 window.rx3Leave = stops => { const rec = $("#rec").classList.contains("on"); if (!stops || !powered || !rec && !jogs[1].playing && !jogs[2].playing) return "go";
   if ($("#ask").open) $("#ask").close(); setTimeout(() => ask("Close the emulator?", rec ? "The recording in progress stops and may be lost." : "The music stops and the console is switched off.", "Close the emulator", () => app.postMessage("leave"), () => app.postMessage("stay"))); return "ask"; };
-const flip = e => { if (e.detail < 2) setPower(!powered); if (e.detail) e.currentTarget.blur?.(); };      // il secondo di un doppio clic non conta
+const flip = e => { if (e.detail < 2) setPower(!powered); if (e.detail) e.currentTarget.blur?.(); };      // the second of a double click does not count
 pwr.addEventListener("click", flip);
 pwr.addEventListener("keydown", e => { if (!/^(Enter|NumpadEnter|Space)$/.test(e.code)) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) setPower(!powered); });
 const since = s => { const m = Math.floor(s / 60), h = Math.floor(m / 60); return !m ? "just now" : h ? `${h} h ${m % 60} min ago` : `${m} min ago`; };
-const dead = s => !s.alive && s.exit_code !== null && !s.boot;      // chiuso da solo; senza codice d'uscita sta ancora partendo
+const dead = s => !s.alive && s.exit_code !== null && !s.boot;      // quit by itself; without an exit code it is still starting
 function showPower(s) {
-  canPower = s.power !== undefined;      // un bridge vecchio non ha l'interruttore
-  const was = powered; powered = s.power !== false; ready = !!s.control_ready; booting = !!s.boot; lcdSay();      // booting: sullo schermo c'e' la schermata di accensione vera
+  canPower = s.power !== undefined;      // an old bridge has no switch
+  const was = powered; powered = s.power !== false; ready = !!s.control_ready; booting = !!s.boot; lcdSay();      // booting: the screen shows the real start-up screen
   const tip = !powered ? "Off: press to switch on, ready in about 10 seconds" : dead(s) ? "The firmware has stopped: switch off and on again" : ready ? `Switched on ${since(s.uptime)}: press to switch off` : "Starting: press to switch off";
   if (pwrTip.textContent !== TR(tip)) pwrTip.textContent = TR(tip);
   pwr.setAttribute("aria-checked", powered); $("#b-restart").disabled = !powered; document.body.classList.toggle("dark", !powered || !ready);
@@ -1272,7 +1270,7 @@ function showPower(s) {
     if (!powered) for (const ch of [1, 2]) for (const who of [...shift[ch]]) holdShift(ch, who, false); applySound(); showDirect(); }
 }
 
-// ---- menu di testo, come quello di rekordbox: si apre con un clic, poi basta passare sopra gli altri
+// ---- text menus: they open with a click, then moving over the others is enough
 const press1 = id => () => $(id).click(), CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2.500 8.500 3.500 3.500 7.500-8"/></svg>';
 const usbItem = n => { const u = usbState[n] || {}; return u.busy && powered ? [`USB ${n}: ${u.state}`, () => {}, { off: true }] : u.inserted || u.busy ? [`Eject USB ${n} (${u.name})`, () => ejectUsb(n)] : [`Insert into USB ${n}…`, () => chooseDrive(n)]; };
 const MENUS = {                                    // [scritta, azione, { tasto, spunta, spento }]; null = riga di separazione
@@ -1297,7 +1295,7 @@ function openMenu(top, first) {
 for (const name of Object.keys(MENUS)) { const b = document.createElement("button"); b.className = "mb"; b.dataset.menu = b.textContent = name; b.setAttribute("role", "menuitem"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
   b.addEventListener("click", e => menu?.top === b ? closeMenu() : openMenu(b, !e.detail)); b.addEventListener("pointerenter", () => { if (menu && menu.top !== b) openMenu(b); }); $("#menus").append(b); }
 addEventListener("pointerdown", e => { if (menu && !e.target.closest(".menu, .mb")) closeMenu(); }, true);
-addEventListener("keydown", e => {                 // con un menu aperto i tasti sono suoi, non della console
+addEventListener("keydown", e => {                 // with a menu open the keys are the menu's, not the console's
   if (!menu) { const top = document.activeElement.closest?.(".mb"), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!top) return;      // a fuoco ma chiuso
     if (step) { const m = [...document.querySelectorAll(".mb")]; m[(m.indexOf(top) + step + m.length) % m.length].focus(); } else if (e.key === "ArrowDown") openMenu(top, true); else if (e.key === "Escape") top.blur(); else return;
     e.preventDefault(); e.stopPropagation(); return; }
@@ -1313,7 +1311,7 @@ addEventListener("blur", () => closeMenu());
 // ================================================================ unita' USB
 // Windows gives its drives a letter, the other systems a name
 const driveName = d => d.letter ? `${d.label || "USB drive"} (${d.letter}:)` : d.label || "USB drive";
-// come le scrive Esplora file: a potenze di 1024, senza arrotondare in su
+// as the file manager writes them: powers of 1024, without rounding up
 const size = b => { const g = b / 2 ** 30; return g >= 1000 ? it(Math.floor(g / 102.4) / 10, 1) + " TB" : g >= 1 ? it(Math.floor(g)) + " GB" : it(Math.floor(g * 1024)) + " MB"; };
 let drives = { helper: false, drives: [] }, driveMark = null, chooser = 0;
 const known = new Set(); let firstList = true;
@@ -1321,7 +1319,7 @@ const ejectUsb = slot => { usbSlots[slot].out = true; drawUsb(slot); post("/api/
 const closeDrives = () => { const was = chooser; chooser = 0; if ($("#drives").contains(document.activeElement)) document.activeElement.blur(); $("#drives").classList.remove("open"); return !!was; };
 async function readDrives() {
   try { drives = await (await fetch("/api/drives")).json(); } catch { return; }
-  // un'unita' appena collegata al PC: la si propone per la prima presa libera
+  // a drive just connected to the computer: it is offered for the first free port
   for (const d of drives.drives) if (!known.has(d.id + d.serial)) { known.add(d.id + d.serial);
     const free = [1, 2].find(n => !usbState[n]?.inserted && !usbState[n]?.busy);
     if (!firstList && free && !d.used) toast(`${driveName(d)} connected to the computer`, `Insert into USB ${free}`, () => insertUsb(free, d.id), 10000); }
@@ -1343,16 +1341,16 @@ function drawDrives() {
 }
 $("#drives").addEventListener("click", e => { const b = e.target.closest(".drive"); if (b) insertUsb(chooser, b.dataset.id); });
 addEventListener("pointerdown", e => { if (chooser && !e.target.closest("#drives, .port")) closeDrives(); }, true);
-// clic su una porta. Vuota: si sceglie cosa inserire. Occupata: si puo' tirare via la chiavetta solo a spia spenta, come su quella vera
+// click on a port. Empty: one chooses what to insert. Taken: the drive can be pulled out only with the lamp off, as on the real one
 function usePort(n) {
   const u = usbState[n] || {}, p = usbSlots[n], tell = t => { say(p.x, p.y - 46, t); };
   if (u.busy && powered) tell(`USB ${n}: ${u.state}`); else if (!u.inserted && !u.busy) { chooseDrive(n); return !!chooser; } else if (!powered || ready && !usbLed[n]) ejectUsb(n); else tell(`${u.name}: hold USB STOP to eject it`);
 }
-const usbSlow = {};      // avviso di un inserimento lungo (la prima copia di una cartella grande)
-function drawUsb(n) {      // nella porta, nel suggerimento e con un avviso quando qualcosa va storto
+const usbSlow = {};      // notice of a long insertion (the first copy of a large folder)
+function drawUsb(n) {      // in the port, in the hint and with a notice when something goes wrong
   const u = usbState[n] || {}, was = usbSlots[n].was || {}, d = drives.drives.find(x => x.id === u.source), on = !!(u.inserted || u.busy && u.source);
   if (!on) usbSlots[n].out = false;
-  const there = on && !usbSlots[n].out;      // out: gia' sfilata, il firmware ci mette ancora un secondo
+  const there = on && !usbSlots[n].out;      // out: already pulled out, the firmware still takes a second
   usbSlots[n].set(there, on && !powered ? `${u.name}. Click to remove it` : u.busy ? u.state : u.inserted ? `${u.name}: ${it(u.tracks)} ${u.test_tracks ? "test tracks" : u.tracks === 1 ? "track" : "tracks"}${d ? `, ${size(d.size)} ${d.fs}` : ""}. Hold USB STOP to eject it` : "empty, click to insert");
   if (u.state !== was.state && was.state) {
     if (/^error: /.test(u.state)) toast(`USB ${n}: ${u.state.slice(7)}`, 0, 0, 10000); else if (u.state === "unplugged") toast(`${was.name || "Drive"} unplugged: USB ${n} is empty`);
@@ -1394,7 +1392,7 @@ link.on.status = s => {
   if (s.pc_changes !== driveMark) { driveMark = s.pc_changes; readDrives(); }
 };
 setInterval(() => {
-  const fps = Math.max(0, Math.min(60, Math.round(stats.fps)) - Math.round(stats.lost));      // quelli del firmware meno i saltati da qui
+  const fps = Math.max(0, Math.min(60, Math.round(stats.fps)) - Math.round(stats.lost));      // the firmware's minus those skipped by the page
   const m = (id, low, html) => { const e = $("#" + id); e.classList.toggle("low", low); e.innerHTML = html; }, snd = audioDelay();
   m("m-fps", link.up && powered && ready && fps < 50, powered ? `${TR("Screen")} <b>${it(fps)}</b> fps` : "Screen off"); m("m-rtt", link.rtt > 15, `${TR("Commands")} <b>${it(link.rtt, 1)}</b> ms`);
   m("m-snd", snd > 90, soundOn && powered ? `${TR("Sound")} <b>${it(snd, snd && snd < 20 ? 1 : 0)}</b> ms` : "Sound off");

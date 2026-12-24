@@ -1,19 +1,19 @@
-/* rx3-sound.cpp - il suono dell'emulatore direttamente sulla scheda audio di Windows, con il minimo ritardo possibile.
+/* rx3-sound.cpp - the emulator's sound straight to the Windows sound card, with the least possible delay.
  *
- * Il browser aggiunge 30-40 ms che da dentro la pagina non si possono togliere. Questo programma riceve gli stessi campioni
- * della pagina (WebSocket /ws/audio del bridge) e li suona da solo. Lo avvia lab.ps1 live; si ferma con l'emulatore.
- * Due modi, scelti dalla console (Impostazioni):
- *   diretto    la scheda e' tutta dell'emulatore: driver ASIO del costruttore se c'e' (pochi ms), se no WASAPI esclusivo.
- *              Finche' suona cosi' le altre app non si sentono.
- *   condiviso  insieme alle altre app, con il periodo piu' corto che il motore audio di Windows concede.
- * Tre thread: i comandi (WebSocket /ws/sound: righe "on=1 src=master vol=0.64 mode=direct"; indietro lo stato), i campioni
- * (un solo scrittore dell'anello) e la scheda (un solo lettore). La scorta si regola da sola come in bridge/audio-worklet.js:
- * si guarda il punto piu' basso a cui scende e si tiene quello a `margin`, cambiando la velocita' di pochissimo (max 0,4%).
- * I campioni in ritardo si coprono continuando la musica (vedi Reader); il margine sale solo se succede piu' di 12 volte al minuto.
+ * The browser adds 30-40 ms that cannot be removed from inside the page. This program gets the same samples as the
+ * page (the bridge's WebSocket /ws/audio) and plays them itself. The app starts it; it stops with the emulator.
+ * Two modes, chosen from the console (Settings):
+ *   direct     the card is all the emulator's: the maker's ASIO driver if there is one (a few ms), otherwise exclusive WASAPI.
+ *              Other programs are silent while it plays like this.
+ *   shared     together with the other programs, with the shortest period that the Windows audio engine grants.
+ * Three threads: the commands (WebSocket /ws/sound: lines "on=1 src=master vol=0.64 mode=direct"; back comes the state), the samples
+ * (a single writer of the ring) and the card (a single reader). The reserve adjusts itself as in bridge/audio-worklet.js:
+ * the lowest point it falls to is watched and kept at `margin`, changing the speed very slightly (0.4% at most).
+ * Late samples are covered by going on with the music (see Reader); the margin grows only if it happens more than 12 times a minute.
  *
- * Uso: rx3-sound.exe [--port 4480] [--parent PID] [--no-asio]    il codice per il bridge sta nella variabile RX3_PC_TOKEN
- *      rx3-sound.exe --list                          dice che uscita userebbe, senza suonare
- * Compilato da scripts/build-sound.ps1 (g++ di MinGW, nessuna libreria esterna).
+ * Usage: rx3-sound.exe [--port 4480] [--parent PID] [--no-asio]    the secret for the bridge is in the variable RX3_PC_TOKEN
+ *        rx3-sound.exe --list                          says which output it would use, without playing
+ * Built by windows/build.ps1 (MinGW's g++, no external libraries).
  */
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -44,12 +44,12 @@ static std::string token_;
 static std::atomic<bool> quit_{false};
 static bool useAsio_ = true;
 
-// ------------------------------------------------------------------------------------------------ cosa vuole la console
+// ------------------------------------------------------------------------------------------------ what the console wants
 struct Want { bool on = false, direct = true, cue = false; };
 static std::mutex wantLock; static Want want_; static std::atomic<float> volume_{0.f};
 static Want want() { std::lock_guard<std::mutex> g(wantLock); return want_; }
 
-// ------------------------------------------------------------------------------------------------ stato da raccontare
+// ------------------------------------------------------------------------------------------------ the state to report
 static std::mutex infoLock; static std::string kind_, device_, error_;
 static std::atomic<int> gaps_{0}, patched_{0}; static std::atomic<float> devDelay_{0.f}, ringDelay_{0.f};
 static void tell(const std::string &kind, const std::string &device, const std::string &err) { std::lock_guard<std::mutex> g(infoLock); kind_ = kind; device_ = device; error_ = err; }
@@ -59,21 +59,21 @@ static const int FRAMES = 1 << 15, MASK = FRAMES - 1, TAPS = 16, PHASES = 256, H
 static int16_t ring_[FRAMES][2]; static std::atomic<uint32_t> head_{0};
 static double ms(double v) { return v * RATE_IN / 1000; }
 
-/* Il lettore, nel thread della scheda. Quando Windows ha da fare toglie per qualche millisecondo un processore alla macchina
- * virtuale e i campioni arrivano in ritardo (fino a 15 ms), poi tutti insieme. Tenere una scorta per il caso peggiore vorrebbe dire 15 ms di ritardo sempre;
- * si tiene invece una scorta piccola e si coprono i vuoti: si cerca nell'ultimo quarto di secondo il punto che somiglia di piu'
- * agli ultimi 6 ms e si continua da li' (`back` campioni indietro), con una dissolvenza all'andata e una al ritorno. Il tempo
- * intanto scorre (`pos` va avanti), quindi quando i campioni arrivano si riprende al punto giusto, senza ritardo in piu'.
- * Se dopo 15 ms non si e' ancora in pari ma qualcosa e' arrivato, si riprende da quello, con piu' ritardo: quando si apre un
- * programma pesante (visto con Edge) i campioni vanno a singhiozzo per un secondo intero, e ad aspettare il punto giusto si
- * finirebbe in silenzio. Il ritardo in piu' si recupera appena torna la calma. Dopo 25 ms senza niente di nuovo si abbassa, a
- * 70 ms tace: a quel punto non e' un ritardo, si e' fermato il firmware. */
+/* The reader, in the card's thread. When Windows is busy it takes a processor away from the virtual machine for some milliseconds and
+ * the samples come late (up to 15 ms), then all together. A reserve for the worst case would mean 15 ms of delay always; instead
+ * the reserve is small and the gaps are covered: in the last quarter of a second the point most like the last 6 ms is looked for,
+ * and the music goes on from there (`back` samples behind), with a crossfade going and one coming back. In the meantime
+ * time goes by (`pos` moves on), so when the samples arrive it goes on from the right point, without added delay.
+ * If after 15 ms it is not level yet but something has arrived, it goes on from that, with more delay: when a heavy program
+ * opens (seen with Edge) the samples come in fits and starts for a whole second, and waiting for the right point would
+ * end in silence. The added delay is won back as soon as things are calm. After 25 ms with nothing new it fades, at
+ * 70 ms it is silent: by then it is not a delay, the firmware has stopped. */
 struct Reader {
    static const int FADE = 96, MATCH = 256, OFTEN = 12, EVENTS = 24;
    float fir[PHASES + 1][TAPS]; double step = 1, speed = 0, frac = 0; uint32_t pos = 0; bool on = false;
    double margin = ms(1.6), low = 1e9, left = 0, calm = 0, age = 0, rate = RATE_IN; int jump = 0;
    float gain = 0, vol = 0, volK = 0, lastL = 0, lastR = 0, avg = 0;
-   int back = 0, was = 0, fade = 0, fadeLen = 1, loop = 0; double hidden = 0, deep = 0; uint32_t hole = 0; float offL = 0, offR = 0;   // la copertura
+   int back = 0, was = 0, fade = 0, fadeLen = 1, loop = 0; double hidden = 0, deep = 0; uint32_t hole = 0; float offL = 0, offR = 0;   // the cover
    struct { double at, deep; } events[EVENTS]; int nEvents = 0;
    void start(double out) {
       rate = out; step = RATE_IN / out; volK = (float)(1 - std::exp(-1 / (.008 * out)));
@@ -91,7 +91,7 @@ struct Reader {
    void stop() { on = false; gain = 0; speed = 0; low = 1e9; jump = 0; back = was = fade = 0; hidden = deep = 0; offL = offR = 0; }
    void tail(float *out, int n) { for (int i = 0; i < n; i++) { lastL *= .97f; lastR *= .97f; out[2 * i] = lastL; out[2 * i + 1] = lastR; } }
    static float mono(uint32_t i) { const int16_t *s = ring_[i & MASK]; return (float)(s[0] + s[1]); }
-   // quanto tornare indietro da `p` per trovare la musica piu' simile a quella appena suonata, almeno `least` campioni
+   // how far back from `p` to go to find the music most like what has just been played, at least `least` samples
    static int alike(uint32_t p, int least) {
       float t[MATCH / 2]; double et = 1; for (int k = 0; k < MATCH / 2; k++) { t[k] = mono(p - MATCH + 2 * k); et += t[k] * t[k]; }
       int best = least; double top = -1e9;
@@ -100,17 +100,17 @@ struct Reader {
       int c = best; top = -1e9; for (int lag = std::max(least, c - 2); lag <= c + 2; lag++) { double v = score(lag, 1); if (v > top) { top = v; best = lag; } }
       return best;
    }
-   void turn(int to, int len) { was = back; back = to; fade = fadeLen = std::max(1, len); }        // dissolvenza da un punto di lettura all'altro
-   void event(double d) {                   // finito un vuoto: se sono piu' di 12 al minuto la scorta sale quanto basta a evitare i piu' corti
+   void turn(int to, int len) { was = back; back = to; fade = fadeLen = std::max(1, len); }        // crossfade from one reading point to the other
+   void event(double d) {                   // a gap is over: with more than 12 a minute the reserve grows just enough to avoid the shortest ones
       double now = age / rate; int k = 0; for (int i = 0; i < nEvents; i++) if (now - events[i].at < 60) events[k++] = events[i];
       if (k == EVENTS) { for (int i = 1; i < k; i++) events[i - 1] = events[i]; k--; }
       calm = 0; nEvents = k;
-      if (k && now - events[k - 1].at < 1.5) { events[k - 1].at = now; events[k - 1].deep = std::max(events[k - 1].deep, d); return; }      // un singhiozzo solo
+      if (k && now - events[k - 1].at < 1.5) { events[k - 1].at = now; events[k - 1].deep = std::max(events[k - 1].deep, d); return; }      // a single hiccup
       events[k].at = now; events[k++].deep = d; nEvents = k;
       if (k > OFTEN) { double v[EVENTS]; for (int i = 0; i < k; i++) v[i] = events[i].deep; std::sort(v, v + k, [](double a, double b) { return a > b; });
          double up = std::max(0., std::min(ms(40) - margin, v[OFTEN] + ms(.2))); margin += up; k = 0; for (int i = 0; i < nEvents; i++) if (events[i].deep > up) { events[k] = events[i]; events[k++].deep -= up; } nEvents = k; }
    }
-   void render(float *out, int n) {         // n campioni stereo, da -1 a 1
+   void render(float *out, int n) {         // n stereo samples, from -1 to 1
       double need = n * step * 1.01 + TAPS; int fill = (int)(head_.load(std::memory_order_acquire) - pos); age += n;
       if (fill > ms(250) || fill < -ms(100) || (!on && fill < 0)) { int keep = (int)std::ceil(need + margin); pos += fill - keep; fill = keep; stop(); }
       if (!on) {
@@ -118,17 +118,17 @@ struct Reader {
          if (fill > need + margin + ms(2)) pos += fill - (int)std::ceil(need + margin);
          stop(); on = true; left = ms(250);
       }
-      if (back) {                                                  // si sta coprendo un vuoto
+      if (back) {                                                  // a gap is being covered
          hidden += n; deep = std::max(deep, need - fill);
          if (hidden > rate * .07) { gaps_++; stop(); pos = head_.load(std::memory_order_acquire); tail(out, n); return; }
-         if (fade) ;                                               // prima si finisce la dissolvenza in corso
-         else if (fill >= need) { event(deep); patched_++; turn(0, std::min(FADE, fill - TAPS)); hidden = deep = 0; }      // arrivati: si torna ai campioni veri
+         if (fade) ;                                               // first the crossfade in progress is finished
+         else if (fill >= need) { event(deep); patched_++; turn(0, std::min(FADE, fill - TAPS)); hidden = deep = 0; }      // they are here: back to the real samples
          else if (int keep = (int)std::ceil(need) + FADE + (int)ms(2); hidden > rate * .015 && (int)(head_.load(std::memory_order_acquire) - hole) >= keep) {
-            uint32_t from = pos - back; event(deep); patched_++; pos += fill - keep; fill = keep;                            // si riprende da quel che c'e'
+            uint32_t from = pos - back; event(deep); patched_++; pos += fill - keep; fill = keep;                            // go on from what there is
             turn(0, FADE); was = (int)(pos - from); hidden = deep = 0; }
-         else if (fill + back < need + 2 * FADE) turn(back + loop, std::min(FADE, fill + back - TAPS));                    // sta finendo anche quel pezzo: da capo
+         else if (fill + back < need + 2 * FADE) turn(back + loop, std::min(FADE, fill + back - TAPS));                    // that piece is running out too: again
       } else if (fill < need) {
-         if (fade) { std::swap(back, was); fade = fadeLen + 1 - fade; }                      // si stava tornando, ma non bastano: indietro
+         if (fade) { std::swap(back, was); fade = fadeLen + 1 - fade; }                      // it was coming back, but they are not enough: behind again
          else { loop = alike(pos + std::max(0, fill), (int)std::ceil(need) + 2 * FADE + 64); turn(loop, std::max(0, std::min(FADE, fill - TAPS))); }
          hidden = n; deep = need - fill; hole = pos + std::max(0, fill);
       }
@@ -139,7 +139,7 @@ struct Reader {
       for (int i = 0; i < n; i++) {
          double ph = frac * PHASES; int p0 = (int)ph; float m = (float)(ph - p0), l, r; at(pos - back, fir[p0], fir[p0 + 1], m, l, r);
          if (fade) {
-            if (fadeLen < 8) { if (fade == fadeLen) { offL = rawL - l; offR = rawR - r; } fade = 1; }                 // niente da sfumare: si toglie il gradino
+            if (fadeLen < 8) { if (fade == fadeLen) { offL = rawL - l; offR = rawR - r; } fade = 1; }                 // nothing to fade: the step is removed
             else { float l2, r2, t = .5f - .5f * std::cos((float)M_PI * fade / (fadeLen + 1)); at(pos - was, fir[p0], fir[p0 + 1], m, l2, r2); l += (l2 - l) * t; r += (r2 - r) * t; }
             fade--;
          }
@@ -153,7 +153,7 @@ struct Reader {
       if (!back) avg += ((float)(fill - n * step) - avg) * .02f; ringDelay_ = (float)((avg - HALF + 1 + (TAPS - HALF)) * 1000. / RATE_IN);
       left -= n * step;
       if (left <= 0) {
-         left = ms(250); if (low > 1e8) return;                   // per tutto il tempo si e' coperto: niente da misurare
+         left = ms(250); if (low > 1e8) return;                   // covered all the time: nothing to measure
          if (low - margin > ms(5)) jump = (int)(low - margin);
          speed = std::max(-.004, std::min(.004, (low - margin) / RATE_IN)); low = 1e9;
          calm += .25; if (calm > 30) { calm = 25; margin = std::max(ms(1.2), margin - std::max(ms(.25), margin * .15)); }
@@ -163,7 +163,7 @@ struct Reader {
 };
 static Reader reader_;
 
-// ------------------------------------------------------------------------------------------------ WebSocket, il minimo
+// ------------------------------------------------------------------------------------------------ WebSocket, the least of it
 struct Socket {
    SOCKET s = INVALID_SOCKET; std::string rest; int wait = 1000;
    ~Socket() { shut(); }
@@ -183,7 +183,7 @@ struct Socket {
       while ((end = rest.find("\r\n\r\n")) == std::string::npos) { if (!readable()) return false; int k = recv(s, b, sizeof b, 0); if (k <= 0 || rest.size() > 16384) return false; rest.append(b, k); }
       bool ok = rest.compare(0, 12, "HTTP/1.1 101") == 0; rest.erase(0, end + 4); return ok;
    }
-   // il prossimo messaggio intero in `body`; ritorna il tipo, 0 se e' solo scaduto il tempo, -1 se e' chiuso
+   // the next whole message in `body`; gives back its type, 0 if only the time ran out, -1 if it is closed
    int next(std::string &body) {
       for (;;) {
          if (rest.size() >= 2) {
@@ -195,7 +195,7 @@ struct Socket {
          char b[16384]; int k = recv(s, b, sizeof b, 0); if (k <= 0) return -1; rest.append(b, k);
       }
    }
-   bool say(const std::string &t) {          // testo mascherato (con maschera zero), sempre sotto i 64 KB
+   bool say(const std::string &t) {          // masked text (with a zero mask), always under 64 KB
       std::string m; m += (char)0x81; if (t.size() < 126) m += (char)(0x80 | t.size()); else { m += (char)0xFE; m += (char)(t.size() >> 8); m += (char)t.size(); }
       m.append(4, '\0'); m += t; return send_all(m.data(), (int)m.size());
    }
@@ -217,7 +217,7 @@ static void control_thread() {
             if (!w.say(status())) break;
          }
       }
-      { std::lock_guard<std::mutex> g(wantLock); want_.on = false; }    // senza la console non si suona
+      { std::lock_guard<std::mutex> g(wantLock); want_.on = false; }    // without the console nothing is played
       if (!quit_) Sleep(700);
    }
 }
@@ -237,7 +237,7 @@ static void samples_thread() {
 }
 
 // ------------------------------------------------------------------------------------------------ uscita ASIO
-// La tabella delle funzioni di un driver ASIO, quanto basta per suonare (interfaccia COM fissa, uguale per tutti).
+// The function table of an ASIO driver, as much as playing needs (a fixed COM interface, the same for all).
 #pragma pack(push, 4)
 struct AsioChannel { long channel, input, active, group, type; char name[32]; };
 struct AsioBuffer { long input, channel; void *buf[2]; };
@@ -251,7 +251,7 @@ struct Asio : public IUnknown {
    virtual long createBuffers(AsioBuffer *, long, long, AsioCallbacks *) = 0; virtual long disposeBuffers() = 0; virtual long panel() = 0; virtual long future(long, void *) = 0; virtual long ready() = 0;
 };
 static Asio *asio_; static AsioBuffer ab_[2]; static long an_, atype_; static std::atomic<bool> areset_{false}; static std::atomic<uint32_t> acalls_{0};
-static void put(void *dst, long type, const float *src, int n) {      // un canale (passo 2 in src) nel formato della scheda
+static void put(void *dst, long type, const float *src, int n) {      // one channel (step 2 in src) in the card's format
    for (int i = 0; i < n; i++) {
       double v = std::max(-1.f, std::min(1.f, src[2 * i]));
       switch (type) {
@@ -274,16 +274,16 @@ static void asio_rate(double) { areset_ = true; }
 static long asio_message(long what, long value, void *, double *) {
    if (what == 1) return value == 1 || value == 2 || value == 3 || value == 5 || value == 6;     // quali domande capiamo
    if (what == 2) return 2;
-   if (what == 3 || what == 5) { areset_ = true; return 1; }           // il driver chiede di ripartire
+   if (what == 3 || what == 5) { areset_ = true; return 1; }           // the driver asks to start again
    return what == 6;
 }
 
 static std::string utf8(const wchar_t *w) { if (!w) return ""; char b[512]; int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof b, 0, 0); return n > 0 ? b : ""; }
 static std::string lower(std::string s) { for (char &c : s) c = (char)tolower((unsigned char)c); return s; }
 
-/* Il driver ASIO della scheda che Windows usa come uscita: quello che ha il produttore o il modello della scheda nel nome o nel
+/* The ASIO driver of the card that Windows uses as its output: the one with the card's maker or model in its name or in the
    percorso della sua DLL (es. "LOUD Technologies Inc." -> C:\Program Files\LOUD Technologies Inc\...). I driver generici e
-   quelli di altre schede non vanno. */
+   those of other cards will not do. */
 static std::string manufacturer(IMMDevice *d);
 static bool find_asio(IMMDevice *dev, const std::string &model, CLSID &id, std::string &name) {
    std::string maker = lower(manufacturer(dev)), mod = lower(model); maker = maker.substr(0, maker.find_first_of(" ,.(")); mod = mod.substr(0, mod.find(' '));
@@ -300,14 +300,14 @@ static bool find_asio(IMMDevice *dev, const std::string &model, CLSID &id, std::
    RegCloseKey(k); return found;
 }
 
-// ------------------------------------------------------------------------------------------------ uscite di Windows
+// ------------------------------------------------------------------------------------------------ the outputs of Windows
 static const PROPERTYKEY KEY_MODEL = {{0x026e516e, 0xb814, 0x414b, {0x83, 0xcd, 0x85, 0x6d, 0x6f, 0xef, 0x48, 0x22}}, 2};    // DeviceInterface_FriendlyName
-static const PROPERTYKEY KEY_INSTANCE = {{0xb3f8fa53, 0x0004, 0x438e, {0x90, 0x03, 0x51, 0xa4, 0x6e, 0x13, 0x9b, 0xfc}}, 2}; // "{1}.USB\VID_...": il dispositivo
+static const PROPERTYKEY KEY_INSTANCE = {{0xb3f8fa53, 0x0004, 0x438e, {0x90, 0x03, 0x51, 0xa4, 0x6e, 0x13, 0x9b, 0xfc}}, 2}; // "{1}.USB\VID_...": the device
 static std::string prop(IMMDevice *d, const PROPERTYKEY &key) {
    IPropertyStore *p; std::string r; PROPVARIANT v; PropVariantInit(&v);
    if (SUCCEEDED(d->OpenPropertyStore(STGM_READ, &p))) { if (SUCCEEDED(p->GetValue(key, &v)) && v.vt == VT_LPWSTR) r = utf8(v.pwszVal); PropVariantClear(&v); p->Release(); } return r;
 }
-static std::string manufacturer(IMMDevice *d) {      // dal registro del dispositivo: ...\Enum\<istanza>\Mfg = "@oem12.inf,%x%;Mackie"
+static std::string manufacturer(IMMDevice *d) {      // from the device's registry key: ...\Enum\<instance>\Mfg = "@oem12.inf,%x%;Mackie"
    std::string i = prop(d, KEY_INSTANCE); size_t dot = i.find("}."); if (dot == std::string::npos) return "";
    std::string path = "SYSTEM\\CurrentControlSet\\Enum\\" + i.substr(dot + 2); char b[256]; DWORD n = sizeof b;
    if (RegGetValueA(HKEY_LOCAL_MACHINE, path.c_str(), "Mfg", RRF_RT_REG_SZ, 0, b, &n)) return "";
@@ -325,19 +325,19 @@ static std::string hr(const char *what, HRESULT h) {
    if (h == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED) return "Windows does not allow exclusive use of this card";
    char b[96]; snprintf(b, sizeof b, "%s (0x%08lx)", what, (unsigned long)h); return b;
 }
-static bool still_wanted(const Want &w, const Card &c, ULONGLONG &look) {      // da chiedere spesso: guarda la scheda una volta al secondo
+static bool still_wanted(const Want &w, const Card &c, ULONGLONG &look) {      // to be asked often: it looks at the card once a second
    Want n = want(); if (quit_ || !n.on || n.direct != w.direct) return false;
    if (GetTickCount64() - look < 1000) return true; look = GetTickCount64();
    Card now; if (!default_card(now)) return false; now.dev->Release(); return now.id == c.id;
 }
 
-/* Il driver ASIO si ricorda l'ultima misura del buffer e la propone agli altri programmi: quando si smette si rimette la sua.
-   Intanto la si tiene in un file accanto al programma, cosi' la si ritrova anche se questo viene chiuso di forza. */
+/* The ASIO driver remembers the last buffer size and offers it to other programs: when we stop, its own is put back.
+   In the meantime it is kept in a file, so that it is found even if this program is killed. */
 static std::string pref_file() { return "rx3-sound.buffer"; }      // in the folder it is started from: the program's data
 static long saved_pref(const std::string &driver) { char d[128] = ""; long v = 0; if (FILE *f = fopen(pref_file().c_str(), "r")) { if (fscanf(f, "%ld %127[^\n]", &v, d) != 2 || driver != d) v = 0; fclose(f); } return v; }
 static void save_pref(const std::string &driver, long v) { if (FILE *f = fopen(pref_file().c_str(), "w")) { fprintf(f, "%ld %s\n", v, driver.c_str()); fclose(f); } }
 
-/* ASIO: ritorna false se non si puo' usare (si prova altro), true se ha suonato e qualcosa e' cambiato. */
+/* ASIO: false if it cannot be used (something else is tried), true if it played and something has changed. */
 static bool play_asio(const Want &w, const Card &c, std::string &err, bool listOnly = false) {
    CLSID id; std::string name; if (!find_asio(c.dev, c.model, id, name)) return false;
    if (listOnly) { printf("  driver ASIO: %s\n", name.c_str()); return true; }
@@ -407,8 +407,8 @@ static bool play_windows(const Want &w, const Card &c, bool exclusive, std::stri
       DWORD idx = 0; HANDLE mm = AvSetMmThreadCharacteristicsW(L"Pro Audio", &idx);
       if (FAILED(h = ac->Start())) err = hr("the sound card does not start", h);
       else {
-         // quando arriva l'evento la scheda comincia l'altro pezzo: il nostro si sente un periodo dopo, piu' quello che dichiara lei.
-         // Chiederle la posizione no: in uso esclusivo certi driver ci mettono 15 ms a rispondere.
+         // when the event comes the card starts the other piece: ours is heard one period later, plus what the card declares.
+         // Not asked for its position: in exclusive use some drivers take 15 ms to answer.
          if (exclusive) { REFERENCE_TIME l = 0; ac->GetStreamLatency(&l); devDelay_ = (float)(size * 1e3 / rate + l / 1e4); }
          tell(exclusive ? "exclusive" : "shared", c.name, ""); ULONGLONG look = 0; float card = 0; int quiet = 0;
          while (still_wanted(w, c, look)) {

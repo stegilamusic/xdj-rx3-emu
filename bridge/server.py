@@ -1,11 +1,21 @@
 """server.py - the HTTP server that the first-start page and the console share."""
 import socket
+import sys
 from http.server import ThreadingHTTPServer
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")          # the only names the pages can be reached by
 
 
-class VsockServer(ThreadingHTTPServer):
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 64
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):       # a page that was closed is not an error
+            super().handle_error(request, client_address)
+
+
+class VsockServer(Server):
     """macOS: the engine is a virtual machine without a network. The app brings each connection to localhost here, through a
     channel (vsock) that only the computer it runs on can reach."""
     address_family = getattr(socket, "AF_VSOCK", None)
@@ -23,8 +33,5 @@ class VsockServer(ThreadingHTTPServer):
 def make_server(host, port, handler):
     if host == "vsock":
         handler.disable_nagle_algorithm = False              # not TCP
-        server = VsockServer((socket.VMADDR_CID_ANY, port), handler)
-    else:
-        server = ThreadingHTTPServer((host, port), handler)
-    server.daemon_threads = True
-    return server
+        return VsockServer((socket.VMADDR_CID_ANY, port), handler)
+    return Server((host, port), handler)

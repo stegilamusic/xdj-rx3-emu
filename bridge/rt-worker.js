@@ -1,10 +1,10 @@
-// rt-worker.js - schermo e audio del firmware, fuori dal thread della pagina: cosi' un ridisegno della console non li
-// rallenta. Due copie di questo worker: una per lo schermo, una per l'audio. Il formato dei messaggi e' in rx3rt.c.
+// rt-worker.js - the firmware's screen and audio, away from the page's thread: so a redraw of the console does not slow
+// them down. Two copies of this worker: one for the screen, one for the audio. The messages' format is in rx3rt.c.
 "use strict";
 const W = 1280, H = 800;
 const wsUrl = path => `ws://${self.location.host}${path}`;
 
-// Tiene aperto un WebSocket: se cade riprova da solo, finche' non lo si chiude.
+// Keeps a WebSocket open: if it falls it tries again by itself, until it is closed.
 function keepOpen(path, onData, onState) {
   let ws = null, closed = false, wait = 250;
   (function open() {
@@ -16,14 +16,14 @@ function keepOpen(path, onData, onState) {
   return () => { closed = true; ws.close(); };
 }
 
-// ---------------------------------------------------------------- schermo
+// ---------------------------------------------------------------- screen
 let resize = null, setWaves = null;
-// Rimpicciolire bene: nella console lo schermo e' ~2,4 volte piu' piccolo del vero. Il drawImage del browser legge solo una
-// parte dei pixel, e le righe sottili che scorrono si accendono e si spengono. Qui ogni pixel e' la media esatta di tutti quelli
-// che copre, fatta sulla luce (c*c) e non sul numero, cosi' le righe non perdono luminosita'. Ingrandito si usa la curva di
-// Mitchell, morbida ma nitida. Dove le onde scorrono (zone, dalla pagina) in orizzontale si usa una campana un po' piu' larga:
-// con la media esatta una tacca di un pixel e' ora tutta su un pixel del monitor, ora meta' e meta' su due, 15 volte al secondo,
-// e si vede tremolare. Misurato seguendo le tacche: la loro luce cambiava del 24% in piccolo e del 20% ingrandita, ora 13 e 3.
+// Reducing well: in the console the screen is ~2.4 times smaller than the real one. The browser's drawImage reads only some
+// of the pixels, and thin lines that scroll light up and go out. Here every pixel is the exact average of all those it
+// covers, taken on the light (c*c) and not on the number, so that lines do not lose brightness. Enlarged, Mitchell's curve is
+// used, soft but sharp. Where the waveforms scroll (zones, from the page) a slightly wider bell is used horizontally:
+// with the exact average a mark one pixel wide is now all on one pixel of the monitor, now half and half on two, 15 times a second,
+// and is seen to tremble. Measured by following the marks: their light changed by 24% when small and 20% enlarged, now 13 and 3.
 const WAVES = [186, 46, 1084, 494], STILL = [0, 0, 0, 0];
 const VERT = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;
@@ -47,10 +47,10 @@ void main() {
   }
   sum = max(sum / area, 0.); o = vec4(down || wave ? sqrt(sum) : sum, 1.);
 }`;
-// Disegna con la scheda video; put() carica un rettangolo cambiato, show() ridisegna. null se WebGL non c'e'.
+// Draws with the graphics card; put() loads a changed rectangle, show() redraws. null if there is no WebGL.
 function gpuView(canvas, bytes) {
-  // Niente "desynchronized": con quello Edge da' alla tela un piano a parte della scheda video, scalato da lei e mostrato mentre
-  // lo si disegna; sulle NVIDIA con due monitor quei piani sfarfallano. Senza, al massimo un giro del monitor in piu' (4 ms a 240 Hz).
+  // Not "desynchronized": with that Edge gives the canvas a plane of its own on the graphics card, scaled by the card and shown while
+  // it is being drawn; on NVIDIA cards with two monitors those planes flicker. Without it, at most one more turn of the monitor (4 ms at 240 Hz).
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
   if (!gl) return null;
   let u = null, zone = STILL;
@@ -71,12 +71,12 @@ function gpuView(canvas, bytes) {
     u = { size: gl.getUniformLocation(prog, "size"), ratio: gl.getUniformLocation(prog, "ratio"), zone: gl.getUniformLocation(prog, "zone") };
     put(0, 0, W, H); show();
   };
-  // la scheda video puo' azzerarsi (driver aggiornato, PC sospeso): si ricomincia da capo
+  // the graphics card may be reset (driver updated, computer asleep): start again from the beginning
   canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); u = null; });
   canvas.addEventListener("webglcontextrestored", init);
   init(); return { put, show, waves: on => { zone = on ? WAVES : STILL; show(); } };
 }
-// Senza WebGL: rimpicciolisce il browser, come viene.
+// Without WebGL: the browser reduces it, as well as it can.
 function plainView(canvas, img) {
   const back = new OffscreenCanvas(W, H), ctx = back.getContext("2d", { alpha: false }), view = canvas.getContext("2d", { alpha: false });
   return { put: (x, y, w, h) => ctx.putImageData(img, 0, 0, x, y, w, h), show: () => {
@@ -101,7 +101,7 @@ function screen(canvas) {
         if (off) while (same--) { px[p] = px[p - off]; p++; } else p += same;
         while (diff--) { px[p] = px[p - off] ^ u[i++]; p++; }
       }
-      // righe vicine: un rettangolo solo
+      // nearby rows: a single rectangle
       if (by0 >= 0 && y <= by1 + 4) { by1 = y; if (x0 < bx0) bx0 = x0; if (x0 + n > bx1) bx1 = x0 + n; }
       else { flush(); by0 = by1 = y; bx0 = x0; bx1 = x0 + n; }
     }
@@ -110,12 +110,12 @@ function screen(canvas) {
     ws.send(ack);
     if (rows) frames++;
     bytes += buf.byteLength; lost = u[0];
-  }, on => { if (on) { px.fill(0); lost = lost0 = 0; } postMessage({ screen: on }); });       // il bridge riparte da un fotogramma nero
+  }, on => { if (on) { px.fill(0); lost = lost0 = 0; } postMessage({ screen: on }); });       // the bridge starts again from a black frame
   setInterval(() => { const t = performance.now();
     postMessage({ drawn: frames * 1000 / (t - t0), lost: (lost - lost0) * 1000 / (t - t0), kbs: bytes / (t - t0) }); frames = bytes = 0; lost0 = lost; t0 = t; }, 1000);
 }
 
-// ---------------------------------------------------------------- audio: dal WebSocket all'anello letto dall'AudioWorklet
+// ---------------------------------------------------------------- audio: from the WebSocket to the ring read by the AudioWorklet
 let stopAudio = null;
 function audio({ sab, frames, src }) {
   if (stopAudio) stopAudio();

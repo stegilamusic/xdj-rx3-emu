@@ -1,10 +1,10 @@
-// audio-worklet.js - suona i campioni del firmware con il minimo ritardo possibile.
-// Il worker scrive nell'anello (SharedArrayBuffer), qui si legge. La scorta si regola da sola: si guarda il punto piu'
-// basso a cui scende e si tiene quello a `margin`, cambiando la velocita' di pochissimo (al massimo 0,4%, non si sente).
-// Se la scorta finisce (un buco) si sfuma, si aspetta un attimo e da li' in poi si tiene un margine un po' piu' alto; se
-// per 20 secondi non succede, il margine ricala. Se invece la scorta e' troppa (la pagina si era fermata un attimo) si salta
-// subito al presente, con una dissolvenza di un blocco tra il punto vecchio e quello nuovo. Il passaggio da 44,1 kHz alla frequenza della scheda audio e' un sinc
-// a 16 punti, con la stessa lettura frazionaria che serve per la velocita'.
+// audio-worklet.js - plays the firmware's samples with the least possible delay.
+// The worker writes into the ring (SharedArrayBuffer), here it is read. The reserve adjusts itself: the lowest point it
+// falls to is watched and kept at `margin`, changing the speed very slightly (0.4% at most, it is not heard).
+// If the reserve runs out (a gap) it fades, waits a moment and from then on keeps a slightly higher margin; if it does
+// not happen for 20 seconds, the margin falls again. If instead the reserve is too large (the page had stopped a moment) it jumps
+// at once to the present, with a crossfade of one block between the old point and the new. From 44.1 kHz to the card's rate it is a 16-point
+// sinc, with the same fractional reading that the speed needs.
 "use strict";
 const TAPS = 16, PHASES = 256, HALF = TAPS / 2;
 const RATE_IN = 44100, ms = v => v * RATE_IN / 1000;
@@ -31,12 +31,12 @@ class Rx3Audio extends AudioWorkletProcessor {
     const L = out[0], R = out[1] || out[0], n = L.length, head = this.head, ring = this.ring, mask = this.mask, fir = this.fir;
     const need = n * this.step * 1.01 + TAPS;
     let fill = (Atomics.load(head, 0) - this.pos) | 0; this.age += n;
-    if (fill > ms(250) || fill < 0) { this.pos = (this.pos + fill - Math.ceil(need + this.margin)) | 0; fill = Math.ceil(need + this.margin); this.gain = 0; this.low = 1e9; }   // rimasti indietro: si salta al presente
+    if (fill > ms(250) || fill < 0) { this.pos = (this.pos + fill - Math.ceil(need + this.margin)) | 0; fill = Math.ceil(need + this.margin); this.gain = 0; this.low = 1e9; }   // fallen behind: jump to the present
     if (!this.on) {
       this.waited += n;
       if (fill < need + this.margin) { this.tail(L, R, n); Atomics.store(head, 3, fill); return true; }
       if (fill > need + this.margin + ms(4)) this.pos = (this.pos + fill - Math.ceil(need + this.margin)) | 0;
-      if (this.waited > sampleRate * .15) this.margin = this.before;            // non era un buco: il firmware si e' riavviato
+      if (this.waited > sampleRate * .15) this.margin = this.before;            // it was not a gap: the firmware has started again
       this.on = true; this.gain = 0; this.low = 1e9; this.winLeft = ms(250); this.speed = 0;
     } else if (fill < need) {
       this.on = false; this.gaps++; this.calm = 0; this.waited = 0; this.before = this.margin; this.margin = Math.min(ms(60), this.margin + ms(this.age < 4 * sampleRate ? .5 : 3));   // gaps while the page is opening do not count

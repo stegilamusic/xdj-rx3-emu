@@ -5,7 +5,7 @@
 set -euo pipefail
 VM="$(realpath "${1:?}")"; T="$(mktemp -d)"; cd "$T"
 modprobe vhost_vsock; mkdir user host volumes; echo '[]' > host/volumes.json; truncate -s 16G data.img
-trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
+trap 'kill $(jobs -p) 2>/dev/null || true; wait || true; rm -rf "$T"' EXIT
 D=(); for t in user host volumes; do
   /usr/libexec/virtiofsd --socket-path="$T/$t.sock" --shared-dir="$T/$t" --sandbox none > $t.log 2>&1 &
   D+=(-chardev "socket,id=$t,path=$T/$t.sock" -device "vhost-user-fs-pci,chardev=$t,tag=$t")
@@ -35,6 +35,7 @@ print(f"answered after {time.time() - t0:.1f} s:", status)
 assert status["setup"] and b"Set up the console" in ask("GET", "/")
 print("stop:", ask("POST", "/api/stop"))
 P
-for _ in $(seq 100); do kill -0 $Q 2>/dev/null || break; sleep .1; done
+t0=$(date +%s%N); for _ in $(seq 100); do kill -0 $Q 2>/dev/null || break; sleep .1; done
+echo "off after $(( ($(date +%s%N) - t0) / 1000000 )) ms"; echo "--- console"; cat console.log; echo "---"
 if kill -0 $Q 2>/dev/null; then echo "the machine does not switch off"; cat console.log; exit 1; fi
 ls user; [[ -d user/USB1 && -d user/Backups ]]; echo "switched off by itself; the shared folder works"

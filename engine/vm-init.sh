@@ -5,7 +5,7 @@
 #   shares    "user" the user's folder, "volumes" /Volumes, "host" what the app writes for the engine (volumes.json)
 #   kernel    rx3.port=<n> rx3.utc=<minutes>
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8
-finish() { sync; umount /data 2>/dev/null; echo o > /proc/sysrq-trigger; sleep 5; }
+finish() { echo "switching off"; sync; umount /data 2>/dev/null; python3 -I -c 'import ctypes; ctypes.CDLL(None).reboot(0x4321fedc)'; echo o > /proc/sysrq-trigger; sleep 5; }
 trap finish EXIT
 set -e
 mount -t proc proc /proc; mount -t sysfs sysfs /sys

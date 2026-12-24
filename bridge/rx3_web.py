@@ -1,53 +1,50 @@
 #!/usr/bin/env python3
-"""rx3_web.py - bridge web tra il player XDJ-RX3 emulato e il browser di Windows.
+"""rx3_web.py - the bridge between the emulated player and the page that draws the console.
 
-Gira nel container accanto al chroot. Avvia e sorveglia il player (proot +
-qemu-arm) e lo espone via HTTP:
+It runs in the engine (engine/run.sh), next to the chroot made from the firmware. It starts and watches the player and offers over HTTP:
 
-  GET  /                console XDJ-RX3 disegnata (slate.html)
-  GET  /classico        il visore a pannelli di prima (viewer.html)
-  WS   /ws              la via veloce della console: comandi in arrivo (le stesse coppie di /api/batch),
-                        spie, livelli e stato in uscita appena cambiano
-  WS   /ws/screen       schermo: solo le righe cambiate, senza perdita, a fotogramma finito (vedi rx3rt.c)
-  WS   /ws/audio?src=master|cue  audio: PCM S16LE 44,1 kHz stereo, un messaggio ogni ~1,5 ms
-  GET  /api/leds        spie del pannello e livelli dei canali, dal firmware (JSON)
-  GET  /stream.mjpg     schermo dal vivo (MJPEG: un fotogramma a ogni cambio)
-  GET  /frame.jpg?after=N  fotogramma JPEG piu' nuovo di N (long-polling, usato dal visore)
-  GET  /shot.png        fotogramma corrente in PNG
-  GET  /audio.raw?src=master|cue  audio dal vivo: PCM S16LE 44,1 kHz stereo, a flusso
-  GET  /api/status      stato di player, controlli, schermo, audio e USB (JSON)
-  GET  /api/pixels?at=x,y;x,y  colori di alcuni punti dello schermo (prove automatiche)
-  GET  /api/log         ultime righe del log del player
-  POST /api/key         {key, op, ch, value, analog}  -> un record di controllo
-  POST /api/tap         {key, ch}                     -> premi, 150 ms, rilascia
-  POST /api/turn        {key, ch, ticks}              -> scatti (rotary, encoder) + report zero
-  POST /api/jog         {ch, speed}                   -> velocita' del jog (1,0 = normale), vedi Jog
-  POST /api/touch       {down, x, y}  (pixel 1280x800)
-  GET  /api/drives      unita' che si possono inserire: quelle USB del PC e le cartelle usb1/usb2 (JSON)
+  GET  /                the drawn console (slate.html)
+  WS   /ws              the console's fast lane: commands in (the same pairs as /api/batch), lamps, levels and status out as they change
+  WS   /ws/screen       the screen: only the rows that changed, lossless, when the frame is finished (see rx3rt.c)
+  WS   /ws/audio?src=master|cue  audio: PCM S16LE 44.1 kHz stereo, a message every ~1.5 ms
+  WS   /ws/sound        for windows/rx3-sound.cpp, see Sound
+  GET  /api/leds        the panel's lamps and the channel levels, from the firmware (JSON)
+  GET  /stream.mjpg     the live screen (MJPEG: one frame at each change)
+  GET  /frame.jpg?after=N  a JPEG frame newer than N (long polling)
+  GET  /shot.png        the current frame as PNG
+  GET  /audio.raw?src=master|cue  live audio: a stream of PCM S16LE 44.1 kHz stereo
+  GET  /api/status      state of player, controls, screen, audio and USB (JSON)
+  GET  /api/pixels?at=x,y;x,y  colours of some points of the screen (automatic tests)
+  GET  /api/log         the last lines of the player's log
+  POST /api/key         {key, op, ch, value, analog}  -> one control record
+  POST /api/tap         {key, ch}                     -> press, 150 ms, release
+  POST /api/turn        {key, ch, ticks}              -> clicks (rotary, encoders) + a zero report
+  POST /api/jog         {ch, speed}                   -> speed of the jog wheel (1.0 = normal), see Jog
+  POST /api/touch       {down, x, y}  (pixels, 1280x800)
+  GET  /api/drives      what can be inserted: the computer's USB drives and the folders USB1/USB2 (JSON)
   POST /api/usb         {slot: 1|2, action: "insert"|"eject", source: "folder"|"pc:F"}
-  POST /api/pc/sync     riservata a scripts/pc-drives.ps1, l'aiutante su Windows che elenca e aggancia le unita' USB
-  POST /api/settings    {hotcue_color, quantize_off, wave_3band: true|false}  scelte della console (GET: come sono adesso)
-  POST /api/restart     riavvia il player
-  POST /api/power       {"on": true|false}: l'interruttore della console
+  POST /api/pc/sync     only for windows/pc-drives.ps1, the helper on Windows that lists and attaches the USB drives
+  POST /api/settings    {hotcue_color, quantize_off, wave_3band: true|false}  the console's options (GET: as they are now)
+  POST /api/restart     starts the player again
+  POST /api/power       {"on": true|false}: the console's switch
+  POST /api/shutdown    ejects everything; status "leaving" says when it is done
+  POST /api/stop        stops the engine
 
-Dispositivi finti del chroot (protocolli da nanocodium/xdj-rx3-emu e Rx3-flx4):
-  /dev/rx3-control     record <iiiifi: key, op, canale, valore, analogico, extra, letti
-                       da control-shim. op 0 premi, 2 rilascia, 4 analogico/scatti,
-                       5 tempo (-1..1). Canale: 0 generale, 1/2 deck o canale mixer.
-                       Il jog (0x4305) usa analogico = velocita' ed extra = posizione.
-  /dev/tsc2007_2-0048  campioni <BBHH: giu', 0, x, y grezzi del controller touch
-                       tsc2007 (X specchiata), ogni 10 ms col dito giu', poi 10 di rilascio.
-  /dev/fb0             file 1280x800, 4 byte per pixel B,G,R,X (layer RGB32).
-  /tmp/rx3-frame       contatori dei fotogrammi (sigla, vsync, righe disegnate) scritti da shims/rx3-frame.c
-  /tmp/rx3-master.raw  audio del master (e rx3-cue.raw delle cuffie) scritto da
-                       wsl-shim.c; troncato a 32 MB, poi riparte da zero.
-  /proc/udev_usbctnN   fifo: "connect"/"disconnect" della porta USB N
-  /proc/udev_usbN      fifo: "mount <dir>"/"umount <dir>" del volume
-  /dev/sdX1            immagine FAT: il firmware controlla con blkid che sia vfat
+The chroot's pretended devices (protocols from nanocodium/xdj-rx3-emu and Rx3-flx4):
+  /dev/rx3-control     records <iiiifi: key, op, channel, value, analog, extra, read by the control shim. op 0 press, 2 release, 4
+                       analog/clicks, 5 position (-1..1). Channel: 0 general, 1/2 deck or mixer channel.
+                       The jog wheel (0x4305) uses analog = speed and extra = position.
+  /dev/tsc2007_2-0048  samples <BBHH: down, 0, raw x, y of the tsc2007 touch controller (X mirrored), every 10 ms while the finger is down,
+                       then 10 of release.
+  /dev/fb0             a file 1280x800, 4 bytes per pixel B,G,R,X (RGB32 layer).
+  /tmp/rx3-frame       counters of the frames (tag, vsyncs, rows drawn) written by shims/rx3-frame.c
+  /tmp/rx3-master.raw  the master's audio (and rx3-cue.raw, the headphones'); truncated at 32 MB, then it starts over.
+  /proc/udev_usbctnN   fifo: "connect"/"disconnect" of USB port N
+  /proc/udev_usbN      fifo: "mount <dir>"/"umount <dir>" of the volume
+  /dev/sdX1            a FAT image: the firmware checks with blkid that it is vfat
 
-Il server ascolta su 0.0.0.0 dentro il container; lab.ps1 pubblica la porta solo
-su 127.0.0.1 del PC, quindi non e' raggiungibile dalla rete. Alle pagine di altri siti aperte nello
-stesso browser si risponde 403 (controllo di Host e Origin).
+The server listens only on 127.0.0.1 (on macOS on a vsock that only the app reaches), so it cannot be reached from the network. Pages of
+other sites open in the same browser get a 403 (Host and Origin are checked).
 """
 import argparse
 import array
@@ -86,16 +83,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def now():
-    """Orologio per misure e ritmi. Nella VM di Docker Desktop/WSL2 il tick del kernel e'
-    regolato (adjtimex 10813 us invece di 10000): CLOCK_MONOTONIC, time.monotonic() e le
-    sleep corrono ~8% avanti. CLOCK_MONOTONIC_RAW non risente delle regolazioni e segue
-    l'ora di Windows; lo usa anche lo shim per il ritmo dell'audio."""
+    """Clock for measurements and pace. In WSL2's virtual machine the kernel's tick is adjusted (adjtimex 10813 us instead of 10000):
+    CLOCK_MONOTONIC, time.monotonic() and the sleeps run about 8% fast. CLOCK_MONOTONIC_RAW is not affected and follows real time; the
+    shim uses it too, for the pace of the audio."""
     return time.clock_gettime(time.CLOCK_MONOTONIC_RAW)
 
 
 def sleep_until(deadline):
-    """Dorme fino a `deadline` (orologio now()). time.sleep conta sull'orologio veloce e si
-    sveglia un po' prima: si riprova finche' non ci si arriva."""
+    """Sleeps until `deadline` (by the now() clock). time.sleep counts on the fast clock and wakes up a little early: it is repeated
+    until the time has come."""
     while True:
         left = deadline - now()
         if left <= 0:
@@ -104,8 +100,8 @@ def sleep_until(deadline):
 
 
 class Fifo:
-    """Scrittore di una fifo del chroot. Aperta O_RDWR|O_NONBLOCK: non blocca anche
-    se il player non sta ancora leggendo (i dati restano nel buffer della pipe)."""
+    """Writes to one of the chroot's fifos. Opened O_RDWR|O_NONBLOCK: it does not block even if the player is not reading yet (the data
+    stay in the pipe's buffer)."""
 
     def __init__(self, path):
         self.path, self.fd, self.lock = path, None, threading.Lock()
@@ -123,8 +119,7 @@ class Fifo:
             return False
 
     def reset(self):
-        """Chiude la fifo: se nessun altro la tiene aperta il buffer viene scartato
-        (cosi' un player riavviato non legge comandi vecchi)."""
+        """Closes the fifo: if nobody else has it open the buffer is thrown away (so a restarted player does not read old commands)."""
         with self.lock:
             self._close()
 
@@ -142,7 +137,7 @@ class Control:
 
     def __init__(self, fifo):
         self.fifo = fifo
-        self.panel = None              # posizioni del pannello (vedi Panel), se c'e'
+        self.panel = None              # the panel's positions (see Panel), if there is one
         self.zero, self.zcond = {}, threading.Condition()
         threading.Thread(target=self._zeros, daemon=True).start()
 
@@ -157,8 +152,8 @@ class Control:
         return self.key(key, 2, ch) and ok
 
     def turn(self, key, ch, ticks):
-        """Scatti di un encoder; 30 ms dopo l'ultimo parte lo zero (manopola ferma), da un altro
-        thread: cosi' chi gira in fretta non aspetta 30 ms a ogni scatto."""
+        """Clicks of an encoder; 30 ms after the last one comes the zero (knob still), from another thread: whoever turns it fast does not
+        wait 30 ms at every click."""
         ok = self.key(key, 4, ch, ticks)
         with self.zcond:
             self.zero[(key, ch)] = now() + 0.03
@@ -181,12 +176,11 @@ class Control:
 
 
 class Panel:
-    """Posizioni di manopole, fader e interruttori. La console vera all'accensione comunica al
-    firmware dove si trova ogni comando; qui lo fa il bridge, che ricorda l'ultima posizione
-    mandata: cosi' dopo un riavvio del player firmware e disegno restano d'accordo, e la pagina
-    ricaricata ritrova le manopole dove erano (GET /api/panel).
-    Il pannello vero usa per tutti l'operazione 5: 'value' per gli interruttori a posizioni,
-    'analog' (0..1; -1..1 per il tempo) per manopole e fader."""
+    """Positions of knobs, faders and switches. When it is switched on, the real console tells the firmware where each control is; here
+    the bridge does, and it remembers the last position sent: after a restart of the player the firmware and the drawing still agree, and
+    a page loaded again finds the knobs where they were (GET /api/panel).
+    The real panel uses operation 5 for all of them: 'value' for the switches with positions, 'analog' (0..1; -1..1 for the tempo) for
+    knobs and faders."""
 
     ABSOLUTE = 5
     PER_CH = {0x5019: .5, 0x501A: .5, 0x501B: .5, 0x501C: .5,     # TRIM, HI, MID, LOW
@@ -199,8 +193,8 @@ class Panel:
 
     def __init__(self, control, log):
         self.control, self.log, self.lock, self.gen = control, log, threading.Lock(), 0
-        self.on_ready = []             # da chiamare quando il player e' pronto e ha avuto le posizioni
-        self.ready = False             # il player acceso adesso le ha avute
+        self.on_ready = []             # to be called when the player is ready and has been given the positions
+        self.ready = False             # the player running now has been given them
         self.pos = {(k, ch): (0, v) for ch in (1, 2) for k, v in self.PER_CH.items()}
         self.pos.update({(k, 0): (0, v) for k, v in self.COMMON.items()})
         self.pos.update({k: (v, 0.0) for k, v in self.SWITCHES.items()})
@@ -216,17 +210,17 @@ class Panel:
             return {f"{k}.{ch}": [v, a] for (k, ch), (v, a) in self.pos.items()}
 
     def restart(self):
-        """Il player riparte: appena il mixer e' pronto gli si ridanno tutte le posizioni."""
+        """The player starts again: as soon as the mixer is ready it is given all the positions."""
         self.gen, self.ready = self.gen + 1, False
         threading.Thread(target=self._send_all, args=(self.gen,), daemon=True).start()
 
     def cancel(self):
-        """Il player e' stato spento: non si aspetta piu' che sia pronto."""
+        """The player has been switched off: nobody waits for it to be ready any more."""
         self.gen, self.ready = self.gen + 1, False
 
     def _send_all(self, gen):
         deadline = now() + 180
-        time.sleep(3)                          # intanto il log vecchio e' stato troncato
+        time.sleep(3)                          # in the meantime the old log has been truncated
         while now() < deadline and gen == self.gen:
             try:
                 with open(self.log, "rb") as f:
@@ -252,16 +246,13 @@ class Panel:
 
 
 class Jog:
-    """I jog dei due deck. Il firmware (ui::PlayerInnards::onKey_Jog) vuole il tasto
-    0x4305 con op 4, la velocita' del piatto in 'analog' (1,0 = un giro in 1,8 s, cioe'
-    la velocita' normale del disco; negativa = all'indietro) e in 'extra' la posizione
-    della rotella, un contatore a 16 bit da 1620 impulsi per giro: e' quello che sulla
-    console vera manda ui::JogSpeedGuesser a partire dagli impulsi del microcontrollore
-    del jog. Con il piatto toccato (0x4306) la velocita' muove il brano (scratch); senza
-    tocco fa pitch bend in play e ricerca fine in pausa.
-    Il browser manda la velocita' una quarantina di volte al secondo; qui la si ripete
-    ogni 10 ms (e subito, quando ne arriva una nuova) integrando la posizione, e se per 120 ms non arriva nulla torna a zero
-    (dito fermo o browser bloccato), con un ultimo messaggio a velocita' 0."""
+    """The jog wheels of the two decks. The firmware (ui::PlayerInnards::onKey_Jog) wants key 0x4305 with op 4, the platter's speed in
+    'analog' (1.0 = one turn in 1.8 s, the normal speed of the record; negative = backwards) and in 'extra' the position of the wheel, a
+    16-bit counter with 1620 pulses a turn: on the real console ui::JogSpeedGuesser sends that, from the pulses of the jog's
+    microcontroller. With the platter touched (0x4306) the speed moves the track (scratch); without touch it bends the pitch while playing
+    and searches finely in pause.
+    The browser sends the speed some forty times a second; here it is repeated every 10 ms (and at once when a new one comes), adding up
+    the position, and if nothing comes for 120 ms it goes back to zero (finger still or browser stuck), with a last message at speed 0."""
 
     KEY, PPR, SEC_PER_REV = 0x4305, 1620, 1.8
     STEP, TIMEOUT = 0.010, 0.12
@@ -300,16 +291,15 @@ class Jog:
                         d["active"] = False
             for ch, speed, pos in out:
                 self.control.key(self.KEY, 4, ch, 0, speed, pos)
-            time.sleep(0.003)                  # mai piu' fitto di cosi'
+            time.sleep(0.003)                  # never closer together than this
             with self.cond:
                 self.cond.wait_for(lambda: self.fresh, self.STEP - 0.003)
 
 
 class Touch:
-    """Il driver tsc2007 del firmware vuole un flusso di campioni mentre il dito e'
-    giu' e qualche campione di rilascio dopo."""
+    """The firmware's tsc2007 driver wants a stream of samples while the finger is down and a few samples of release afterwards."""
 
-    HOLD_MIN = 6        # campioni "giu'" minimi (60 ms): un click del mouse dura pochi ms
+    HOLD_MIN = 6        # least "down" samples (60 ms): a mouse click lasts a few ms
 
     def __init__(self, fifo):
         self.fifo, self.lock, self.wake = fifo, threading.Lock(), threading.Event()
@@ -331,7 +321,7 @@ class Touch:
         while True:
             if self.down or self.release_left:
                 time.sleep(0.01)
-            else:                          # a riposo si dorme; un tocco nuovo sveglia subito
+            else:                          # at rest it sleeps; a new touch wakes it at once
                 self.wake.wait()
             self.wake.clear()
             with self.lock:
@@ -351,24 +341,23 @@ class Touch:
 
 
 class Screen:
-    """Lo schermo per chi non usa il WebSocket (/frame.jpg, /stream.mjpg, /shot.png, prove automatiche). Il JPEG si
-    prepara solo mentre qualcuno lo chiede, al massimo `fps` volte al secondo di tempo vero: la console disegnata
-    riceve invece i fotogrammi da rx3rt.c."""
+    """The screen for whoever does not use the WebSocket (/frame.jpg, /stream.mjpg, /shot.png, automatic tests). The JPEG is made only
+    while someone asks for it, at most `fps` times a second of real time: the drawn console gets its frames from rx3rt.c."""
 
-    IDLE = 5.0          # secondi senza richieste dopo i quali ci si ferma
+    IDLE = 5.0          # seconds without requests after which it stops
 
     def __init__(self, path, info, boot, fps):
         self.path, self.info, self.boot, self.period = path, info, boot, 1.0 / fps
         self.cond = threading.Condition()
         self.seq, self.jpeg, self.asked = 0, None, 0.0
-        self.count = None          # (istante, vsync) dell'ultima misura del ritmo
+        self.count = None          # (instant, vsync) of the last measurement of the pace
         self.rate = 0.0
         threading.Thread(target=self._run, daemon=True).start()
         threading.Thread(target=self._measure, daemon=True).start()
 
     @property
     def raw(self):
-        try:                       # all'accensione, finche' c'e' (vedi Boot)
+        try:                       # at switch-on, as long as it exists (see Boot)
             with open(self.boot, "rb") as f:
                 data = f.read(W * H * 2)
             if len(data) == W * H * 2:
@@ -388,7 +377,7 @@ class Screen:
             with self.cond:
                 self.cond.wait_for(lambda: now() - self.asked < self.IDLE)
             due += self.period
-            if due < now() - self.period:      # rimasto indietro (VM occupata): si riparte da adesso
+            if due < now() - self.period:      # fallen behind (busy machine): start again from now
                 due = now()
             data = self.raw
             crc = zlib.crc32(data) if data else last
@@ -409,7 +398,7 @@ class Screen:
             return self.seq, self.jpeg
 
     def _measure(self):
-        """Fotogrammi al secondo disegnati dal firmware, dal contatore dei vsync."""
+        """Frames per second drawn by the firmware, from the vsync counter."""
         old = None
         while True:
             try:
@@ -433,8 +422,8 @@ AUDIO_BYTES_PER_SEC = 44100 * 2 * 2     # S16LE stereo
 
 
 class AudioTap:
-    """Sorveglia un file di cattura audio (rx3-master.raw / rx3-cue.raw): quanto cresce
-    al secondo dice se il thread audio del firmware tiene il tempo reale."""
+    """Watches an audio capture file (rx3-master.raw / rx3-cue.raw): how much it grows in a second tells whether the firmware's audio
+    thread keeps up with real time."""
 
     def __init__(self, path):
         self.path, self.samples = path, []
@@ -454,7 +443,7 @@ class AudioTap:
             time.sleep(0.25)
 
     def realtime(self):
-        """Velocita' dell'audio rispetto al tempo reale (1.0 = perfetto, 0 = fermo)."""
+        """Speed of the audio against real time (1.0 = perfect, 0 = still)."""
         s = self.samples
         if len(s) < 2:
             return 0.0
@@ -462,7 +451,7 @@ class AudioTap:
         return round(sum(g for _, g in s[1:]) / span / AUDIO_BYTES_PER_SEC, 2) if span > 0 else 0.0
 
     def stream(self, out):
-        """Scrive in `out` l'audio man mano che il firmware lo produce, partendo da adesso."""
+        """Writes the audio to `out` as the firmware makes it, starting from now."""
         pos = None
         while True:
             try:
@@ -472,9 +461,9 @@ class AudioTap:
                 time.sleep(0.2)
                 continue
             if pos is None:
-                pos = size - size % 4              # si parte dal vivo, non dall'inizio
+                pos = size - size % 4              # starts live, not from the beginning
             elif size < pos:
-                pos = 0                            # file troncato a 32 MB: riparte da capo
+                pos = 0                            # file truncated at 32 MB: starts over
             if size - pos >= 1024:
                 with open(self.path, "rb") as f:
                     f.seek(pos)
@@ -488,12 +477,10 @@ class AudioTap:
 
 
 def read_leds(path, hidden=lambda: False):
-    """Spie del pannello pubblicate da control-shim in /tmp/rx3-leds (formato RXL1):
-    intestazione 16 byte, poi per ogni id (64) e deck (2) 8 byte: presente, stato
-    (1 accesa, 2 lampeggia, 3 fa come un'altra spia), luminosita' (0 piena, 1 attenuata),
-    R, G, B, mezzo periodo del lampeggio in ms (LE; per lo stato 3: id e canale della spia
-    da seguire, risolti qui: chi legge vede solo gli stati 0, 1 e 2); in coda i livelli dei 2 canali e del master
-    sinistro e destro (int32, dB sulla scala stampata accanto al VU)."""
+    """The panel's lamps, published by the shim in /tmp/rx3-leds (format RXL1): a 16-byte header, then for each id (64) and deck (2) 8
+    bytes: present, state (1 on, 2 blinking, 3 follows another lamp), brightness (0 full, 1 dimmed), R, G, B, half the blinking period in
+    ms (LE; for state 3: id and channel of the lamp to follow, resolved here: readers only see states 0, 1 and 2); at the end the levels
+    of the 2 channels and of the master, left and right (int32, dB on the scale printed next to the VU meter)."""
     try:
         with open(path, "rb") as f:
             d = f.read(1056)
@@ -519,7 +506,7 @@ def read_leds(path, hidden=lambda: False):
 
 
 def wait_leds(path, after, timeout=5.0, hidden=lambda: False):
-    """Aspetta che lo stato delle spie sia diverso dal numero `after` (al massimo `timeout`)."""
+    """Waits until the state of the lamps is different from number `after` (at most `timeout`)."""
     end = now() + timeout
     while True:
         try:
@@ -527,7 +514,7 @@ def wait_leds(path, after, timeout=5.0, hidden=lambda: False):
                 seq = struct.unpack("<I", f.read(8)[4:8])[0]
         except (OSError, struct.error):
             seq = 0
-        if hidden():                        # si sta accendendo: ancora tutte spente
+        if hidden():                        # switching on: still all dark
             seq = 0
         if seq != after or now() >= end:
             return read_leds(path, hidden)
@@ -538,8 +525,7 @@ AUDIO_EXT = (".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac")
 
 
 def make_test_tracks(folder):
-    """Due brani di prova generati (niente musica di terzi): cassa su ogni battito,
-    charleston in levare, nota fissa a 440 Hz per controllare l'intonazione."""
+    """Two test tracks made here (nobody's music): kick on every beat, hi-hat on the offbeat, a steady 440 Hz note to check the pitch."""
     os.makedirs(folder, exist_ok=True)
     rate = 44100
     for bpm, name in ((120.0, "RX3 Test 120 BPM.wav"), (128.0, "RX3 Test 128 BPM.wav")):
@@ -552,10 +538,10 @@ def make_test_tracks(folder):
         pcm = array.array("h")
         two_pi = 2 * math.pi
         for i in range(n):
-            b = i % beat                      # posizione nel battito (campioni)
+            b = i % beat                      # position within the beat (samples)
             t = b / rate
             v = 0.12 * math.sin(two_pi * 440.0 * i / rate)
-            if t < 0.25:                      # cassa: sinusoide che scende 150 -> 50 Hz
+            if t < 0.25:                      # kick: a sine wave going down 150 -> 50 Hz
                 f = 50.0 + 100.0 * math.exp(-t * 30.0)
                 v += 0.6 * math.exp(-t * 12.0) * math.sin(two_pi * f * t)
             hb = (b - beat / 2) / rate        # charleston a meta' battito
@@ -574,9 +560,8 @@ def make_test_tracks(folder):
 
 
 def make_fat16_image(path, label="RX3 USB", size_mb=16):
-    """Immagine FAT16 vuota (file sparso): serve solo perche' il firmware, quando
-    monta la chiavetta, controlla con blkid che /dev/sdX1 sia un volume vfat. I file
-    veri stanno nella cartella di mount dentro il chroot."""
+    """An empty FAT16 image (sparse file): needed only because the firmware, when it mounts the drive, checks with blkid that /dev/sdX1 is a
+    vfat volume. The real files are in the mount folder inside the chroot."""
     sectors, spc, reserved, nfats, root_entries = size_mb * 2048, 4, 1, 2, 512
     root_secs = root_entries * 32 // 512
     clusters = (sectors - reserved - root_secs) // spc
@@ -597,7 +582,7 @@ def make_fat16_image(path, label="RX3 USB", size_mb=16):
             f.seek((reserved + k * fatsz) * 512)
             f.write(b"\xF8\xFF\xFF\xFF")
         f.seek((reserved + nfats * fatsz) * 512)
-        f.write(bs[43:54] + bytes([0x08]) + bytes(20))      # voce "etichetta di volume"
+        f.write(bs[43:54] + bytes([0x08]) + bytes(20))      # "volume label" entry
         f.truncate(sectors * 512)
     os.replace(path + ".tmp", path)
 
@@ -615,12 +600,12 @@ OVERLAY = "" if _own_root() else ",userxattr"          # without privileges over
 
 
 class PcDrives:
-    """Le unita' USB del PC. Le vede e le aggancia scripts/pc-drives.ps1, che gira su Windows accanto al container e
-    chiama /api/pc/sync piu' o meno ogni secondo: dice quali unita' ci sono e riceve la lista di quelle da agganciare
-    (Docker non lo puo' fare da solo). Una unita' agganciata compare nel container come /pc/<lettera>; ci scrive solo UsbSave."""
+    """The computer's USB drives on Windows. windows/pc-drives.ps1 sees them and attaches them: it runs on Windows and calls /api/pc/sync
+    about once a second, says which drives there are and gets the list of those to attach (WSL cannot do it by itself). An attached drive
+    appears here as /pc/<letter>; only UsbSave writes to it."""
 
     ROOT = "/pc"
-    LOST = 6.0          # secondi di silenzio dopo i quali l'aiutante si considera spento
+    LOST = 6.0          # seconds of silence after which the helper is considered off
 
     def __init__(self, token):
         self.token, self.cond = token, threading.Condition()
@@ -631,7 +616,7 @@ class PcDrives:
         return now() - self.seen < self.LOST
 
     def sync(self, req):
-        """Un giro dell'aiutante: risponde subito se c'e' da agganciare o sganciare qualcosa, se no dopo un secondo."""
+        """One round of the helper: answers at once if there is something to attach or detach, otherwise after a second."""
         drives = {}
         for d in (req.get("drives") or [])[:26]:
             letter = str(d.get("letter", "")).upper()
@@ -651,7 +636,7 @@ class PcDrives:
             return {"mount": sorted((self.wanted & set(self.drives)) - mounted), "unmount": sorted(mounted - self.wanted)}
 
     def mount(self, letter, timeout=15.0):
-        """Chiede l'unita' e aspetta che ci sia. Ritorna la cartella nel container."""
+        """Asks for the drive and waits for it. Gives back its folder."""
         path = os.path.join(self.ROOT, letter.lower())
         with self.cond:
             if letter not in self.drives:
@@ -770,15 +755,15 @@ class LocalDrives:
 
 
 class Settings:
-    """Opzioni del menu UTILITY che la console offre anche fuori. HOT CUE COLOR nasce spenta: ogni hot cue salvato e'
-    verde. La prima volta la si accende (un colore per pad), poi decide chi usa la console: il firmware se la ricorda."""
+    """Options of the UTILITY menu that the emulator offers outside it too. HOT CUE COLOR is off in a new console: every hot cue saved is
+    green. The first time it is turned on (one colour for each pad), then the person decides: the firmware remembers it."""
 
     def __init__(self, chroot, control):
         self.control, self.lock = control, threading.Lock()
         self.dump = os.path.join(chroot, "tmp/rx3-query.txt")
         self.mark = os.path.join(chroot, "etc/rx3-emu-hotcue")
-        self.keep_w = os.path.join(chroot, "etc/rx3-emu-wave")          # c'e' = ogni unita' tiene il suo colore della forma d'onda
-        self.keep_q = os.path.join(chroot, "etc/rx3-emu-quantize")      # c'e' = all'avvio QUANTIZE resta come lo mette il firmware
+        self.keep_w = os.path.join(chroot, "etc/rx3-emu-wave")          # present = each drive keeps its own waveform colour
+        self.keep_q = os.path.join(chroot, "etc/rx3-emu-quantize")      # present = at the start QUANTIZE stays as the firmware sets it
 
     def read(self):
         with self.lock:
@@ -807,8 +792,8 @@ class Settings:
         return self.control.key(0xFFFD, 0, 0, 1 if on else 0)
 
     def set_quantize_off(self, on):
-        """QUANTIZE acceso (come nasce il firmware) fa aspettare la battuta agli hot cue premuti in play. Qui si sceglie se
-        spegnerlo a ogni avvio; se si', si spegne anche subito. Il tasto QUANTIZE della console funziona sempre."""
+        """With QUANTIZE on (as the firmware starts), hot cues pressed while playing wait for the beat. This chooses whether to turn it off at
+        every start; if so, it is turned off now as well. The console's QUANTIZE button always works."""
         if on:
             if os.path.exists(self.keep_q):
                 os.unlink(self.keep_q)
@@ -818,8 +803,8 @@ class Settings:
         return True
 
     def set_wave(self, on):
-        """Con che colore parte la forma d'onda delle unita' inserite: 3BAND, oppure quello scelto sull'unita' (di solito BLUE).
-        Dallo SHORTCUT della console si cambia sempre."""
+        """The colour the waveform of inserted drives starts with: 3BAND, or the one chosen on the drive (usually BLUE). It can always be
+        changed from the console's SHORTCUT."""
         if on:
             if os.path.exists(self.keep_w):
                 os.unlink(self.keep_w)
@@ -840,12 +825,12 @@ class Settings:
 
 
 class Restarted(Exception):
-    """La console e' ripartita mentre si inseriva una unita'."""
+    """The console started again while a drive was being inserted."""
 
 
 def broken_file(path, size):
-    """Perche' un file scritto dal firmware non si puo' portare sull'unita' (lasciato a meta': console spenta mentre lo scriveva),
-    o None se e' intero. Gli archivi di rekordbox e le registrazioni dicono da soli quanto sono lunghi."""
+    """Why a file written by the firmware cannot be taken to the drive (left halfway: the console was switched off while writing it), or
+    None if it is whole. rekordbox's databases and the recordings say themselves how long they are."""
     ext = os.path.splitext(path)[1].lower()
     with open(path, "rb") as f:
         head = f.read(12)
@@ -862,13 +847,13 @@ def broken_file(path, size):
 
 
 class UsbSave:
-    """Porta sull'unita' vera (o nella cartella del PC) quello che il firmware ha scritto: hot cue, memory cue, cronologia,
-    impostazioni, registrazioni. Il firmware scrive nello strato, senza aspettare nessuno; qui si prende ogni file finito, fermo da
-    almeno QUIET secondi e intero, si mette da parte l'originale e lo si sostituisce in un colpo solo (scritto accanto, riletto,
-    poi rinominato): se la chiavetta viene strappata a meta', sopra resta l'originale e il file resta in attesa nello strato.
+    """Takes to the real drive (or to the computer's folder) what the firmware has written: hot cues, memory cues, history, settings,
+    recordings. The firmware writes into the layer, without waiting for anyone; here each finished file, still for at least QUIET seconds
+    and whole, is taken, the original is put aside and replaced in one go (written next to it, read back, then renamed): if the drive is
+    pulled out halfway, the original stays on it and the file keeps waiting in the layer.
 
-    `book` dice quali file sono gia' arrivati: {percorso: {"fw": [grandezza, data] nello strato, "pc": sull'unita', "mine": creato da noi}}.
-    Un file che il firmware cancella non si cancella dall'unita', a meno che non l'abbia creato lui durante questo inserimento."""
+    `book` says which files have already arrived: {path: {"fw": [size, date] in the layer, "pc": on the drive, "mine": made by us}}.
+    A file that the firmware deletes is not deleted from the drive, unless the firmware made it during this insertion."""
 
     QUIET, TMP, BIG, KEEP = 1.0, ".rx3-tmp", 32 << 20, 10
 
@@ -883,7 +868,7 @@ class UsbSave:
 
     @staticmethod
     def near(a, b):
-        """Stessa grandezza e stessa data; le chiavette FAT arrotondano la data a 2 secondi."""
+        """Same size and same date; FAT drives round the date to 2 seconds."""
         return bool(a and b) and a[0] == b[0] and abs(a[1] - b[1]) <= 2_000_000
 
     @classmethod
@@ -891,11 +876,11 @@ class UsbSave:
         return len(a) == len(b) and all(x[0] == y[0] and x[1] == y[1] and abs(x[2] - y[2]) <= 2 for x, y in zip(a, b))
 
     def load(self):
-        """Legge gli appunti lasciati nello strato. False se non ci sono o se intanto rekordbox ha rifatto l'unita'."""
+        """Reads the notes left in the layer. False if there are none, or if rekordbox has written the drive again in the meantime."""
         try:
             with open(self.note) as f:
                 old = json.load(f)
-            old = {"sign": old} if isinstance(old, list) else old          # fino al 2026-12-23 c'era solo la firma
+            old = {"sign": old} if isinstance(old, list) else old          # older versions kept only the signature
             if not self.same_sign(old["sign"], self.sign()):
                 return False
             self.book = old.get("book") or {}
@@ -909,8 +894,8 @@ class UsbSave:
         os.replace(self.note + ".tmp", self.note)
 
     def begin(self):
-        """Prima di agganciare lo strato: via i file rimasti a meta', si riparte dagli originali. Le registrazioni interrotte no:
-        restano li', ci pensa il firmware come sulla console vera."""
+        """Before the layer is attached: away with the files left halfway, the originals are used again. Not the interrupted recordings: they
+        stay, the firmware deals with them as on the real console."""
         self.known = self.sign()
         for rel, path, st in self._waiting():
             why = broken_file(path, st.st_size)
@@ -936,11 +921,11 @@ class UsbSave:
 
     def _waiting(self):
         out = [(r, p, st) for r, p, st in self._files() if self.book.get(r, {}).get("fw") != self._id(st)]
-        # gli archivi dopo i file a cui rimandano, le registrazioni per ultime
+        # the databases after the files they refer to, the recordings last
         return sorted(out, key=lambda x: (x[2].st_size > self.BIG, x[0].lower().endswith(".pdb"), x[2].st_size))
 
     def step(self, final=False, stop=lambda: False):
-        """Un giro. final: non si aspetta che i file stiano fermi (il firmware ha gia' finito). Ritorna quanti ne restano."""
+        """One round. final: does not wait for the files to be still (the firmware has already finished). Gives back how many are left."""
         waiting, t, wrote = self._waiting(), now(), False
         seen = {r for r, _, _ in self._files()}
         gone = [r for r, b in self.book.items() if b.get("mine") and r not in seen]
@@ -980,13 +965,13 @@ class UsbSave:
         finally:
             if wrote:
                 sign = self.sign()
-                if len(sign) >= len(self.known):         # se no l'hanno appena tolta: vale la firma di prima
+                if len(sign) >= len(self.known):         # otherwise it has just been removed: the previous signature holds
                     self.known = sign
                 self.store()
         return self.left
 
     def _carry(self, rel, path, st, stop):
-        """Un file: False se intanto e' cambiato o ci si ferma."""
+        """One file: False if it changed in the meantime or if we are stopping."""
         where, tmp = os.path.join(self.target, rel), os.path.join(self.target, rel + self.TMP)
         there = os.path.isfile(where)
         if not (there and os.path.getsize(where) == st.st_size and self._same(path, where)):
@@ -1004,7 +989,7 @@ class UsbSave:
                         b.write(d)
                     b.flush()
                     os.fsync(b.fileno())
-                    os.posix_fadvise(b.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)       # si rilegge dall'unita', non dalla memoria
+                    os.posix_fadvise(b.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)       # read back from the drive, not from memory
                 if self._id(os.stat(path)) != self._id(st):
                     raise InterruptedError
                 if os.path.getsize(tmp) != st.st_size or st.st_size <= self.BIG and not self._same(path, tmp):
@@ -1034,7 +1019,7 @@ class UsbSave:
                     return True
 
     def _put_aside(self, rel, where):
-        """L'originale, com'era quando l'unita' e' stata inserita: una cartella per inserimento, si tengono le ultime KEEP."""
+        """The original, as it was when the drive was inserted: one folder for each insertion, the last KEEP are kept."""
         if self.copy is None:
             self.copy = os.path.join(self.copies, time.strftime("%Y-%m-%d %H.%M.%S", time.gmtime(time.time() + 60 * int(os.environ.get("RX3_UTC_MINUTES") or 0))))
             os.makedirs(self.copy, exist_ok=True)
@@ -1049,14 +1034,14 @@ class UsbSave:
 
 
 class UsbStick:
-    """Una presa USB della console. Quello che ci si inserisce e' una cartella del progetto (usb1/, usb2/: i brani si
-    copiano nel chroot, perche' il firmware ignora i link simbolici) oppure una unita' USB vera del PC, che si vede tutta e
-    subito, senza copiare nulla. Sopra c'e' sempre uno strato (overlayfs) che raccoglie quello che il firmware scrive (hot cue,
-    cronologia, impostazioni, registrazioni); da li' UsbSave lo porta sull'unita' o nella cartella, come fa la console vera.
-    L'inserimento e l'espulsione si annunciano al firmware con le fifo udev, come fa la console.
+    """One of the console's USB ports. What goes into it is a folder of the user's (USB1, USB2: the tracks are copied into the chroot,
+    because the firmware ignores symbolic links) or a real USB drive of the computer, which is seen whole and at once, without copying
+    anything. Over it there is always a layer (overlayfs) that collects what the firmware writes (hot cues, history, settings,
+    recordings); from there UsbSave takes it to the drive or the folder, as the real console does.
+    Insertion and ejection are announced to the firmware with the udev fifos, as on the console.
 
-    Inserire, espellere e azzerare (`reset`, a ogni avvio del player) si fanno uno alla volta (`lock`); se la console riparte
-    durante un inserimento, `cut` lo interrompe subito e l'unita' resta in attesa (`again`) che la console sia pronta."""
+    Inserting, ejecting and clearing (`reset`, at every start of the player) happen one at a time (`lock`); if the console starts again
+    during an insertion, `cut` interrupts it at once and the drive waits (`again`) for the console to be ready."""
 
     def __init__(self, chroot, slot, src, tracks, pc, layers, copies):
         self.chroot, self.slot, self.src, self.tracks = chroot, slot, src, tracks
@@ -1067,12 +1052,12 @@ class UsbStick:
         self.ctn = Fifo(os.path.join(chroot, f"proc/udev_usbctn{slot}"))
         self.mnt = Fifo(os.path.join(chroot, f"proc/udev_usb{slot}"))
         self.source, self.name, self.again, self.again_name = None, "", None, ""
-        self.drop = False                   # chiesta l'espulsione mentre l'inserimento aspetta ancora la console
+        self.drop = False                   # asked to eject while the insertion is still waiting for the console
         self.lock, self.cut = threading.RLock(), threading.Event()
         self.inserted, self.busy, self.count, self.state, self.using_tests = False, False, 0, "ejected", False
 
     def info(self):
-        if self.again and not (self.inserted or self.busy):      # console in avvio: l'unita' e' nella presa, il firmware non la vede ancora
+        if self.again and not (self.inserted or self.busy):      # console starting: the drive is in the port, the firmware does not see it yet
             return {"slot": self.slot, "inserted": False, "busy": True, "tracks": self.count, "state": "waiting for the console…",
                     "test_tracks": self.using_tests, "source": self.again, "name": self.again_name, "unsaved": 0, "save_error": ""}
         return {"slot": self.slot, "inserted": self.inserted, "busy": self.busy, "tracks": self.count, "state": self.state,
@@ -1113,7 +1098,7 @@ class UsbStick:
                      if f.lower().endswith(AUDIO_EXT)]
         layer = os.path.join(self.layers, f"folder{self.slot}")
         wanted = set()
-        for sp, rel in files:      # copia solo cio' che e' nuovo o cambiato
+        for sp, rel in files:      # copies only what is new or has changed
             self._go_on()
             dp = os.path.join(self.dst, rel)
             wanted.add(dp)
@@ -1122,7 +1107,7 @@ class UsbStick:
             if not (os.path.exists(dp) and os.path.getsize(dp) == st.st_size
                     and abs(os.path.getmtime(dp) - st.st_mtime) < 2):
                 shutil.copy2(sp, dp)
-        for base, dirs, fs in os.walk(self.dst, topdown=False):   # via cio' che non c'e' piu'
+        for base, dirs, fs in os.walk(self.dst, topdown=False):   # away with what is no longer there
             for f in fs:
                 p = os.path.join(base, f)
                 if p not in wanted:
@@ -1130,14 +1115,14 @@ class UsbStick:
             if base != self.dst and not os.listdir(base):
                 os.rmdir(base)
         self.count = sum(1 for _, r in files if r.lower().endswith(AUDIO_EXT))
-        # con i brani di prova non c'e' un'unita' a cui portarli: si salvano solo le registrazioni
+        # with the test tracks there is no drive to take them to: only the recordings are saved
         self._cover(self.dst, layer, self.src if os.path.isdir(self.src) else None, f"folder USB{self.slot}", "PIONEER REC" if self.using_tests else None)
 
     def _cover(self, lower, layer, target, name, only=None):
-        """Aggancia sulla presa `lower` con sopra lo strato `layer`; `target` e' dove portare quello che il firmware scrive."""
+        """Mounts `lower` on the port with the layer `layer` over it; `target` is where to take what the firmware writes."""
         sign = (lambda: self._signature(target)) if target and not only else lambda: [["test", 0, 0]]
         save = UsbSave(layer, target, os.path.join(self.copies, name), sign, only)
-        if not save.load() and os.path.isdir(layer):       # rekordbox ha riesportato: lo strato di prima coprirebbe l'archivio nuovo
+        if not save.load() and os.path.isdir(layer):       # rekordbox has exported again: the old layer would cover the new database
             shutil.rmtree(layer + ".before", ignore_errors=True)
             os.rename(layer, layer + ".before")
         for d in ("written", "work"):
@@ -1178,7 +1163,7 @@ class UsbStick:
         threading.Thread(target=self._count_tracks, args=(lower,), daemon=True).start()
 
     def _count_tracks(self, root):
-        """Conta i brani senza far aspettare nessuno; su un disco grande ci si ferma dopo 20 secondi."""
+        """Counts the tracks without making anyone wait; on a large disk it stops after 20 seconds."""
         source, end, n = self.source, now() + 20, 0
         for _, dirs, files in os.walk(root):
             dirs[:] = [d for d in dirs if d not in ("PIONEER", "$RECYCLE.BIN", "System Volume Information")]
@@ -1188,7 +1173,7 @@ class UsbStick:
             self.count = n
 
     def keep(self, final=False, stop=lambda: False):
-        """Porta sull'unita' quello che il firmware ha scritto finora. Lo chiama UsbWorker ogni secondo."""
+        """Takes to the drive what the firmware has written so far. UsbWorker calls it every second."""
         with self.lock:
             if self.inserted and self.save:
                 self.save.step(final, lambda: self.cut.is_set() or stop())
@@ -1200,7 +1185,7 @@ class UsbStick:
             if not clean and subprocess.run(["umount", "-l", self.dst], capture_output=True).returncode:
                 break
             if clean and save and not save.only and not save.pending():
-                layer = os.path.dirname(save.top)            # e' tutto sull'unita': la prossima volta si riparte da li'
+                layer = os.path.dirname(save.top)            # everything is on the drive: next time it starts from there
                 for d in ("written", "work"):
                     shutil.rmtree(os.path.join(layer, d), ignore_errors=True)
                 save.book = {}
@@ -1209,12 +1194,12 @@ class UsbStick:
             self.pc.release(self.source[3:])
 
     def _go_on(self, seconds=0):
-        """Aspetta, ma se intanto la console riparte si lascia perdere."""
+        """Waits, but gives up if the console starts again in the meantime."""
         if self.cut.wait(seconds):
             raise Restarted
 
     def insert(self, source="folder", unless=lambda: False):
-        """False se intanto e' diventato vero `unless` (la console si sta riavviando): si riprova dopo."""
+        """False if `unless` became true in the meantime (the console is starting again): it will be tried later."""
         with self.lock:
             if unless():
                 return False
@@ -1246,7 +1231,7 @@ class UsbStick:
             self._go_on(1.5)
             self.mnt.write(f"mount {self.guest}".encode())
             self.inserted, self.state = True, "inserted"
-        except Restarted:                  # `reset` aspetta qui fuori: stacca tutto lui, poi la si rimette da capo
+        except Restarted:                  # `reset` waits outside: it detaches everything, then the drive is put in again from the beginning
             self.again, self.again_name = source, self.name
         except OSError:
             self.source, self.name = None, ""
@@ -1255,7 +1240,7 @@ class UsbStick:
             self.busy = False
 
     def eject(self, gone=False):
-        """gone: l'unita' e' gia' stata tolta dal PC."""
+        """gone: the drive has already been removed from the computer."""
         with self.lock:
             self._eject(gone)
 
@@ -1265,7 +1250,7 @@ class UsbStick:
         try:
             if self.inserted:
                 self.mnt.write(f"umount {self.guest}".encode())
-                self.cut.wait(0.2 if gone else 1.0)        # se la console riparte non c'e' piu' nessuno da avvisare
+                self.cut.wait(0.2 if gone else 1.0)        # if the console is starting again there is nobody left to tell
                 self.ctn.write(b"disconnect")
                 self.cut.wait(0.5)
                 if self.save and not gone:
@@ -1284,7 +1269,7 @@ class UsbStick:
             self.state = "error: unplugged before everything was saved. Insert it again to finish" if gone else f"error: not everything was saved: {why}"
 
     def reset(self):
-        """Il player riparte: per lui nessuna chiavetta e' inserita. Quella che c'era si ridara' appena e' pronto."""
+        """The player starts again: for it no drive is inserted. The one that was there is given back as soon as it is ready."""
         self.cut.set()
         with self.lock:
             self.cut.clear()
@@ -1304,17 +1289,17 @@ class UsbStick:
 
 
 class UsbWorker:
-    """Esegue inserimenti ed espulsioni uno alla volta, in ordine, e si accorge delle unita' tolte dal PC."""
+    """Carries out insertions and ejections one at a time, in order, and notices the drives removed from the computer."""
 
-    WAIT = 60.0          # secondi: oltre, si prova lo stesso (il motivo si vede nel log)
+    WAIT = 60.0          # seconds: after that it is tried anyway (the reason is in the log)
 
     def __init__(self, sticks, pc, memory=None):
         self.sticks, self.pc, self.q = sticks, pc, queue.Queue()
         self.memory, self.wanted, self.leaving = memory, None, ""       # what was in the ports the last time; "" / "saving" / "done"
-        self.starting = lambda: False       # la console e' accesa ma non ancora pronta? (lo dice main)
+        self.starting = lambda: False       # is the console on but not ready yet? (main says so)
         threading.Thread(target=self._run, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
-        self.closing = False                # si sta chiudendo tutto: una copia lunga si interrompe
+        self.closing = False                # everything is closing: a long copy is interrupted
         threading.Thread(target=self._keep, daemon=True).start()
 
     def _keep(self):
@@ -1324,7 +1309,7 @@ class UsbWorker:
                 try:
                     if s.inserted and not s.busy:
                         s.keep(stop=lambda: self.closing)
-                except Exception as e:          # un file storto non deve fermare gli altri salvataggi
+                except Exception as e:          # one odd file must not stop the other saves
                     print(f"USB{s.slot}: saving failed: {e!r}", flush=True)
 
     def submit(self, slot, action, source="folder"):
@@ -1334,11 +1319,11 @@ class UsbWorker:
         self.q.put((slot, action, source))
 
     def reinsert(self):
-        """Il player e' di nuovo pronto dopo un riavvio: si rimettono le unita' che c'erano."""
+        """The player is ready again after a restart: the drives that were there go back in."""
         for slot, s in self.sticks.items():
             source, s.again = s.again, None
             if source and not s.inserted and not s.busy:
-                s.source, s.name = source, s.again_name        # e' gia' nella presa: aspetta solo il suo turno
+                s.source, s.name = source, s.again_name        # already in the port: it only waits for its turn
                 self.submit(slot, "insert", source)
 
     def _run(self):
@@ -1347,7 +1332,7 @@ class UsbWorker:
             stick = self.sticks[slot]
             try:
                 if action == "insert":
-                    end = now() + self.WAIT          # inserita mentre si accende: il firmware non se ne accorgerebbe
+                    end = now() + self.WAIT          # inserted while switching on: the firmware would not notice
                     while not stick.drop and not stick.insert(source, unless=lambda: self.starting() and now() < end):
                         stick.state = "waiting for the console…"
                         time.sleep(0.1)
@@ -1424,7 +1409,7 @@ class UsbWorker:
                     self.submit(slot, "gone")
 
     def drives(self):
-        """Tutto quello che si puo' inserire, per la finestra delle USB."""
+        """Everything that can be inserted, for the USB window."""
         used = {s.source: n for n, s in self.sticks.items() if s.source}
         out = [dict(d, id="pc:" + d["key"], used=used.get("pc:" + d["key"])) for d in self.pc.list()]
         return {"helper": self.pc.online(), "drives": out, "changes": self.pc.changes}
@@ -1435,13 +1420,13 @@ HOST_DEVS = (("null", 1, 3), ("zero", 1, 5), ("full", 1, 7), ("random", 1, 8), (
 
 
 class ArmLoader:
-    """I programmi del firmware sono ARM: il kernel li affida a qemu secondo una registrazione (binfmt_misc) che e' una sola
-    per tutta la macchina WSL, e che altri possono cancellare: systemd di Ubuntu lo fa ogni volta che Ubuntu si accende o si
-    spegne, anche da solo. Chi e' gia' partito continua, ma non parte piu' niente: la console, spenta, non si riaccendeva.
-    Qui si prova se un programma ARM parte; se no si aggiunge una registrazione nostra, e si sta attenti che resti.
-    Il container e' privilegiato e in WSL si e' root: si puo' montare binfmt_misc e scriverci."""
+    """The firmware's programs are for ARM: the kernel hands them to qemu according to a registration (binfmt_misc), a single one for the
+    whole WSL machine, which others can delete: Ubuntu's systemd does, every time an Ubuntu distribution starts or stops, even by itself.
+    What is already running goes on, but nothing starts any more: the console, once off, would not switch on again.
+    Here it is tried whether an ARM program starts; if not, a registration of our own is added, and watched.
+    On Linux it is the registration of the emulator's own user namespace."""
     NAME, QEMU = "rx3-arm", "/usr/libexec/qemu-binfmt/arm-binfmt-P"
-    # senza il flag F l'interprete si cerca dentro il chroot (ce lo mette prepare): cosi' non tiene occupato il disco dell'ambiente
+    # without the F flag the interpreter is looked for inside the chroot (prepare puts it there): so the engine's disk is not kept busy
     RULE = (":" + NAME + r":M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x28\x00"
             r":\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:" + QEMU + ":OP")
 
@@ -1449,7 +1434,7 @@ class ArmLoader:
         self.chroot, self.lock, self.seen, self.mine, self.closing, self.failed = chroot, threading.Lock(), None, False, False, False
 
     def prepare(self):
-        """La copia di qemu dentro il chroot, dove il kernel la cerca."""
+        """The copy of qemu inside the chroot, where the kernel looks for it."""
         qemu, dst = shutil.which("qemu-arm-static"), self.chroot + self.QEMU
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if qemu and not (os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(qemu)):
@@ -1482,7 +1467,7 @@ class ArmLoader:
             return False
 
     def ensure(self):
-        """True se i programmi ARM partono. Costa solo quando l'elenco delle registrazioni e' cambiato."""
+        """True if ARM programs start. It costs something only when the list of registrations has changed."""
         with self.lock:
             names = self._names()
             if self.closing or names == self.seen:
@@ -1509,7 +1494,7 @@ class ArmLoader:
         threading.Thread(target=run, daemon=True).start()
 
     def release(self):
-        """All'uscita si toglie la nostra: il registro e' di tutti."""
+        """On the way out ours is removed: the register belongs to everyone."""
         self.closing = True
         with self.lock:
             if self.mine and self.NAME in self._names():
@@ -1517,13 +1502,13 @@ class ArmLoader:
 
 
 class Boot:
-    """La schermata di accensione della console vera: il logo che disegna il kernel e la barra che ci passa sopra il suo
-    programma `progressbar`. Sono gli originali del firmware (li prende scripts/boot-screen.py), qui gira proprio quel
-    programma. La barra dura il tempo scritto nell'avvio originale, 10 secondi; dietro, intanto, il player parte e legge le
-    USB. Finche' il file OUT esiste lo schermo mostra quello (rx3rt.c) invece di quello del player."""
+    """The real console's start-up screen: the logo that the kernel draws and the bar that its program `progressbar` runs over it. They are
+    the firmware's originals (engine/boot-screen.py takes them out), and that very program runs here. The bar lasts as long as the
+    original start-up says, 10 seconds; behind it the player starts and reads the USB drives. As long as the file OUT exists the screen
+    shows that (rx3rt.c) instead of the player's."""
 
     OUT, DIR = "tmp/rx3-boot.565", "opt/rx3-boot"
-    WAIT = 60.0          # secondi dopo la barra: se il player non e' pronto si mostra comunque il suo schermo
+    WAIT = 60.0          # seconds after the bar: if the player is not ready its screen is shown anyway
 
     def __init__(self, chroot, command):
         self.chroot, self.out, self.command = chroot, os.path.join(chroot, self.OUT), command
@@ -1531,7 +1516,7 @@ class Boot:
         self.end()
 
     def begin(self, finished):
-        """Si accende: subito il logo, poi la barra. `finished()` dice quando sotto c'e' la console pronta (o ferma)."""
+        """Switching on: the logo at once, then the bar. `finished()` tells when the console underneath is ready (or stopped)."""
         self.end()
         folder = os.path.join(self.chroot, self.DIR)
         try:
@@ -1544,7 +1529,7 @@ class Boot:
                                              stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
                 self.gen, self.up = self.gen + 1, True
                 threading.Thread(target=self._until, args=(self.gen, self.proc, finished), daemon=True).start()
-        except (OSError, ValueError, KeyError) as e:      # senza, la console si accende lo stesso
+        except (OSError, ValueError, KeyError) as e:      # without it the console starts all the same
             print(f"no boot screen: {e}", flush=True)
             self.end()
 
@@ -1556,7 +1541,7 @@ class Boot:
         self.end(gen)
 
     def end(self, gen=None):
-        """Via la schermata: sotto c'e' gia' quella del player. Con `gen`, solo se e' ancora la stessa accensione."""
+        """Away with the start-up screen: the player's is already underneath. With `gen`, only if it is still the same start."""
         with self.lock:
             if gen not in (None, self.gen):
                 return
@@ -1575,20 +1560,14 @@ class Boot:
 
 
 class Player:
-    """Avvia, ferma e sorveglia il player nel chroot.
-
-    Due modi di avvio:
-      chroot  chroot vero; il kernel lancia i binari ARM con qemu via binfmt_misc.
-              Tutti i thread girano liberi: il thread audio tiene il tempo reale.
-      proot   proot + qemu: non serve binfmt, ma proot intercetta le chiamate di
-              sistema di tutti i thread con un solo processo e rallenta l'audio.
-    "auto" sceglie chroot se il kernel sa lanciare i binari ARM (ArmLoader)."""
+    """Starts, stops and watches the player in the chroot. The kernel runs the ARM programs with qemu through binfmt_misc (ArmLoader): all the
+    threads run free, and the audio thread keeps up with real time."""
 
     def __init__(self, chroot, binary, log, fifos, on_start=(), on_stop=()):
         self.chroot, self.binary, self.log, self.fifos = chroot, binary, log, fifos
-        self.on_start = list(on_start)      # da chiamare a ogni (ri)avvio, es. reset USB
-        self.on_stop = list(on_stop)        # da chiamare quando si spegne
-        self.on, self.switch = False, threading.RLock()     # l'interruttore (spenta != chiusa da sola); un avvio alla volta
+        self.on_start = list(on_start)      # to be called at every start, e.g. to clear the USB ports
+        self.on_stop = list(on_stop)        # to be called when it is switched off
+        self.on, self.switch = False, threading.RLock()     # the switch (switched off != quit by itself); one start at a time
         self.lock, self.proc, self.started = threading.Lock(), None, None
         self.log_lock, self.log_seen = threading.Lock(), [None, 0, {k: False for k in self.MARKS}]
         self.stopping, self.retries = False, 0
@@ -1596,8 +1575,8 @@ class Player:
         self.arm.prepare()
         if not self.arm.ensure():
             raise SystemExit("ARM programs do not start (binfmt_misc)")
-        # RX3_GDB=porta: il player parte col gdbstub di qemu-user su quella porta e aspetta gdb
-        # (lo shim toglie poi QEMU_GDB dall'ambiente, cosi' i processi figli non lo ereditano).
+        # RX3_GDB=port: the player starts with qemu-user's gdbstub on that port and waits for gdb
+        # (the shim then removes QEMU_GDB from the environment, so that child processes do not inherit it).
         gdb = os.environ.get("RX3_GDB", "")
         gdb_env = f"QEMU_GDB={int(gdb)} " if gdb.isdigit() else ""
         if gdb_env:
@@ -1608,7 +1587,7 @@ class Player:
         self.boot = Boot(chroot, lambda shim, *args: run + ["/usr/bin/env", "LD_PRELOAD=" + shim, *args])
 
     def _prepare_chroot(self):
-        # device veri (con proot erano bind di quelli dell'host)
+        # real devices
         for name, major, minor in HOST_DEVS:
             p = os.path.join(self.chroot, "dev", name)
             try:
@@ -1625,8 +1604,8 @@ class Player:
                 with open(p, "w"):
                     pass
                 subprocess.run(["mount", "--bind", "/dev/" + name, p], check=True)
-        # /proc del chroot e' quello finto del firmware; lo shim di controllo legge le
-        # mappe di memoria vere da /hostproc/self/maps per trovare lo stato delle spie
+        # the chroot's /proc is the pretended one of the firmware; the control shim reads the
+        # real memory maps from /hostproc/self/maps to find the state of the lamps
         # (LedManager) e pubblicarlo in /tmp/rx3-leds insieme ai livelli dei canali.
         hp = os.path.join(self.chroot, "hostproc")
         os.makedirs(hp, exist_ok=True)
@@ -1635,12 +1614,11 @@ class Player:
             if r.returncode:
                 print(f"warning: /hostproc not mounted ({r.stderr.strip()}): no lamps", flush=True)
 
-    AUTO_RETRIES = 3     # riavvii automatici se il player muore nei primi 60 s
+    AUTO_RETRIES = 3     # automatic restarts if the player dies within the first 60 s
 
     def watch(self):
-        """Sorveglianza: sotto qemu il player a volte crolla appena partito (raro,
-        visto con proot: "free(): invalid pointer"). In quel caso lo riavvia da solo,
-        al massimo AUTO_RETRIES volte, e conserva il log del crash in <log>.crash."""
+        """Watching: under qemu the player sometimes crashes right after starting (rare). In that case it is started again, at most
+        AUTO_RETRIES times, and the log of the crash is kept in <log>.crash."""
         def run():
             while True:
                 time.sleep(1)
@@ -1661,18 +1639,18 @@ class Player:
         self.arm.watch()
 
     def start(self, auto=False):
-        """Accende (o riaccende). auto: il player si e' chiuso da solo; riparte subito, senza rifare la schermata di accensione."""
+        """Switches on (or on again). auto: the player quit by itself; it starts again at once, without the start-up screen."""
         with self.switch:
             with self.lock:
                 if auto and not self.on:
-                    return                  # spenta mentre la si riavviava da soli
+                    return                  # switched off while it was being started again automatically
                 self._stop()
                 self.stopping, self.on, self.proc = False, True, None
                 self.arm.ensure()
                 if not auto:
                     self.retries = 0
                     self.boot.begin(self._settled)
-            for f in self.fifos:            # qui si puo' aspettare una USB a meta' inserimento: senza bloccare status()
+            for f in self.fifos:            # here a USB drive halfway through its insertion may be waited for: without blocking status()
                 f.reset()
             for cb in self.on_start:
                 cb()
@@ -1681,7 +1659,7 @@ class Player:
     def _launch(self):
         with self.lock:
             if not self.on:
-                return                      # si sta chiudendo tutto
+                return                      # everything is closing
             self._dark()
             self._contacts()
             logf = open(self.log, "wb")
@@ -1692,7 +1670,7 @@ class Player:
             print(f"player started (pid {self.proc.pid})", flush=True)
 
     def stop(self):
-        """Interruttore su spento, come togliere la corrente: schermo nero, spie spente. Le unita' USB restano nelle prese."""
+        """The switch to off, like cutting the power: black screen, lamps off. The USB drives stay in the ports."""
         with self.lock:
             self.stopping, self.on = True, False
             self.boot.end()
@@ -1702,20 +1680,20 @@ class Player:
             self._dark()
 
     def _settled(self):
-        """Dietro la schermata di accensione e' finita: player pronto, oppure chiuso e senza altri tentativi."""
+        """Behind the start-up screen it is done: the player is ready, or has quit and will not be tried again."""
         with self.lock:
             if self.proc is None:
-                return False                # non e' ancora partito: nel log c'e' quello di prima
+                return False                # not started yet: the log is that of the one before
             dead = self.proc.poll() is not None
         return self.retries >= self.AUTO_RETRIES if dead else self._log_flags()["control_ready"]
 
     def power(self, on):
-        with self.switch:                       # due clic di fila: uno alla volta, il secondo trova gia' fatto
+        with self.switch:                       # two clicks in a row: one at a time, the second finds it already done
             if on != self.on:
                 self.start() if on else self.stop()
 
     def _dark(self):
-        """Schermo nero e niente spie, suono e copertine: quello che resterebbe del player che non c'e' piu'."""
+        """Black screen and no lamps, sound or cover art: what would be left of the player that is gone."""
         try:
             with open(os.path.join(self.chroot, "dev/fb0"), "r+b") as f:
                 f.write(bytes(FRAME))
@@ -1728,10 +1706,10 @@ class Player:
                 pass
 
     def _contacts(self):
-        """I contatti elettrici della console (/dev/gpiodrv, un byte l'uno) tutti a riposo, come alla presa di corrente.
-        Sulla console vera ogni scrittura resta sul suo contatto; qui e' un file e la scrittura avanza sui contatti accanto. Spenta
-        nel primo paio di secondi, la console lasciava a 0 il "sovraccarico USB": all'accensione dopo il firmware lo segnalava
-        a un thread non ancora partito e aspettava per sempre, ogni volta."""
+        """The console's electrical contacts (/dev/gpiodrv, one byte each) all at rest, as when it is plugged in.
+        On the real console each write stays on its contact; here it is a file and the write runs over the contacts next to it. Switched
+        off within the first couple of seconds, the console left the "USB overload" at 0: at the next start the firmware reported it to a
+        thread not yet running and waited for ever, every time."""
         try:
             with open(os.path.join(self.chroot, "dev/gpiodrv"), "wb") as f:
                 f.write(bytes([1]) * 4096)
@@ -1772,14 +1750,14 @@ class Player:
     MARKS = {"control_ready": b"rx3 panel: ready", "directfb": b"FBDev/Mode: Switched"}
 
     def _log_flags(self):
-        """Cosa e' gia' comparso nel log: si legge solo la parte nuova."""
+        """What has already appeared in the log: only the new part is read."""
         with self.log_lock:
             if self.log_seen[0] != self.started:
                 self.log_seen = [self.started, 0, {k: False for k in self.MARKS}]
             _, pos, flags = self.log_seen
             try:
                 with open(self.log, "rb") as f:
-                    f.seek(max(0, pos - 64))            # una scritta puo' stare a cavallo di due letture
+                    f.seek(max(0, pos - 64))            # a message may lie across two readings
                     data = f.read(4 << 20)
                     self.log_seen[1] = f.tell()
             except OSError:
@@ -1790,10 +1768,10 @@ class Player:
 
 
 class PcSound:
-    """Il suono suonato direttamente su Windows da windows/rx3-sound.cpp (lo avvia lab.ps1): molto meno ritardo del browser.
-    Le pagine aperte dicono se vogliono il suono, quale uscita, il volume e il modo (`set`, tolto quando si chiudono: `drop`);
-    vale l'ultima che lo vuole. Il programma tiene aperto /ws/sound, riceve queste scelte e racconta come sta andando.
-    Se non c'e', `info()` e' None e la pagina suona da sola."""
+    """The sound played directly by Windows, by windows/rx3-sound.cpp: much less delay than from the browser.
+    The open pages say whether they want the sound, on which output, the volume and the mode (`set`, removed when they close: `drop`); the
+    last one that wants it counts. The program keeps /ws/sound open, gets these choices and tells how it is going.
+    If it is not there, `info()` is None and the page plays by itself."""
 
     def __init__(self, token):
         self.token, self.cond = token, threading.Condition()
@@ -1824,7 +1802,7 @@ class PcSound:
             return dict(self.state) if self.state else None
 
     def serve(self, ws):
-        """Il collegamento con il programma, finche' dura. Uno solo: due copie si toglierebbero la scheda a vicenda."""
+        """The connection with the program, as long as it lasts. Only one: two copies would take the card from each other."""
         me = object()
         with self.cond:
             if self.link and now() - self.seen < 3:
@@ -1867,7 +1845,7 @@ class PcSound:
 
 
 class Realtime:
-    """rx3rt.so: schermo e audio verso i WebSocket (vedi rx3rt.c)."""
+    """rx3rt.so: screen and audio to the WebSockets (see rx3rt.c)."""
 
     def __init__(self, path, chroot):
         self.lib = ctypes.CDLL(path)
@@ -1884,7 +1862,7 @@ class Realtime:
 
 
 class WebSocket:
-    """Il minimo di RFC 6455 che serve al canale dei comandi: messaggi di testo, ping e chiusura."""
+    """The least of RFC 6455 that the command channel needs: text messages, ping and close."""
 
     def __init__(self, rfile, sock):
         self.rfile, self.sock, self.lock = rfile, sock, threading.Lock()
@@ -1903,7 +1881,7 @@ class WebSocket:
         return d
 
     def recv(self):
-        """Il prossimo messaggio di testo, o None se il browser ha chiuso."""
+        """The next text message, or None if the browser has closed."""
         parts = []
         while True:
             b0, b1 = self._exactly(2)
@@ -1942,7 +1920,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
     art = [os.path.join(player.chroot, f"tmp/rx3-art{d}.jpg") for d in (1, 2)]
 
     def art_marks(alive):
-        """Per ogni deck un'etichetta che cambia con la copertina del brano caricato, "" se non c'e'."""
+        """For each deck a label that changes with the cover art of the loaded track, "" if there is none."""
         out = []
         for path in art:
             try:
@@ -1970,12 +1948,12 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
     class Handler(BaseHTTPRequestHandler):
         server_version = "rx3-web"
         disable_nagle_algorithm = True
-        # HTTP/1.1 keep-alive: con HTTP/1.0 il server chiude subito dopo la risposta e
-        # l'inoltro porte di Docker Desktop (Windows/WSL2) perde la coda delle risposte
-        # oltre ~8 KB, che restano appese (misurato: 1.0 tronca, 1.1 consegna tutto).
+        # HTTP/1.1 keep-alive: with HTTP/1.0 the server closes right after the answer, and WSL's relay to
+        # Windows then loses the end of the answers
+        # over ~8 KB, which never complete (measured: 1.0 truncates, 1.1 delivers everything).
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, fmt, *args):   # niente log per ogni richiesta
+        def log_message(self, fmt, *args):   # no log for every request
             pass
 
         def _send(self, code, body, ctype):
@@ -1983,7 +1961,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            if ctype.startswith(("text/html", "text/javascript")):      # isolata: cosi' la pagina puo' usare SharedArrayBuffer (audio)
+            if ctype.startswith(("text/html", "text/javascript")):      # isolated: so the page can use SharedArrayBuffer (audio)
                 self.send_header("Cross-Origin-Opener-Policy", "same-origin")
                 self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
             self.end_headers()
@@ -1993,7 +1971,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
             self._send(code, json.dumps(obj).encode(), "application/json")
 
         def _trusted(self):
-            """Solo la pagina servita da qui: un altro sito aperto nel browser non deve comandare l'emulatore."""
+            """Only the page served from here: another site open in the browser must not command the emulator."""
             host = self.headers.get("Host") or ""
             origin = self.headers.get("Origin")
             if host.rsplit(":", 1)[0] in LOCAL_HOSTS and origin in (None, f"http://{host}"):
@@ -2030,7 +2008,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                     pass
 
         def _live(self, ws):
-            """Il canale della console: spie e stato in uscita da due thread, comandi in arrivo da questo."""
+            """The console's channel: lamps and status go out from two threads, commands come in from this one."""
             leds, open_ = os.path.join(player.chroot, "tmp/rx3-leds"), threading.Event()
             open_.set()
             live.add(open_)
@@ -2049,7 +2027,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                     st = full_status()
                     snd = st["sound"] and [st["sound"][k] for k in ("kind", "device", "error")]
                     now_ = json.dumps([st["power"], st["boot"], st["alive"], st["control_ready"], st["usb"], st["pc_changes"], st["art"], snd])
-                    if now_ != last or now() - sent > 1:       # subito se cambia qualcosa, se no ogni secondo
+                    if now_ != last or now() - sent > 1:       # at once if something changes, otherwise every second
                         last, sent = now_, now()
                         ws.send(json.dumps({"status": st}))
                     time.sleep(0.2)
@@ -2077,7 +2055,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                                 ws.send(json.dumps({"pong": req["ping"]}))
                             continue
                         for p, body in req[:256]:
-                            if p == "/api/sound":            # vale finche' questa pagina e' aperta
+                            if p == "/api/sound":            # holds as long as this page is open
                                 sound.set(open_, body)
                             else:
                                 self._act(p, body)
@@ -2100,7 +2078,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                 with open(os.path.join(HERE, "slate.html"), "rb") as f:
                     self._send(200, f.read(), "text/html; charset=utf-8")
             elif path == "/api/leds":
-                # /api/leds?after=N risponde appena lo stato cambia rispetto al numero N
+                # /api/leds?after=N answers as soon as the state changes from number N
                 leds = os.path.join(player.chroot, "tmp/rx3-leds")
                 try:
                     after = int(self.path.split("after=", 1)[1].split("&", 1)[0])
@@ -2120,9 +2098,9 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                 with open(file, "rb") as f:
                     self._send(200, f.read(), ASSETS[path][1])
             elif path == "/frame.jpg":
-                # long-polling: /frame.jpg?after=N risponde appena c'e' un fotogramma piu'
-                # nuovo di N (o 204 dopo 10 s). E' quello che usa il visore: niente ritardi
-                # dovuti a come i browser gestiscono il multipart.
+                # long polling: /frame.jpg?after=N answers as soon as there is a frame newer
+                # than N (or 204 after 10 s): no delays
+                # due to how browsers handle multipart.
                 try:
                     after = int(self.path.split("after=", 1)[1].split("&", 1)[0])
                 except (IndexError, ValueError):
@@ -2144,13 +2122,13 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                 self.send_response(200)
                 self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
                 self.send_header("Cache-Control", "no-store")
-                self.send_header("Connection", "close")   # flusso senza lunghezza: finisce alla chiusura
+                self.send_header("Connection", "close")   # a stream without a length: it ends when it is closed
                 self.end_headers()
                 self.close_connection = True
                 seq = -1
                 try:
-                    # il confine va scritto SUBITO DOPO ogni fotogramma: Chrome mostra una parte
-                    # solo quando vede il confine successivo, altrimenti resta indietro di uno
+                    # the boundary must be written RIGHT AFTER each frame: Chrome shows a part
+                    # only when it sees the next boundary, otherwise it stays one behind
                     self.wfile.write(b"--frame\r\n")
                     while True:
                         seq, jpg = screen.wait(seq)
@@ -2184,7 +2162,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
             elif path == "/api/status":
                 self._json(full_status())
             elif path == "/api/pixels":
-                # /api/pixels?at=x,y;x,y  -> colori [r,g,b] di quei punti (per le prove automatiche)
+                # /api/pixels?at=x,y;x,y  -> colours [r,g,b] of those points (for automatic tests)
                 raw = screen.raw
                 if raw is None:
                     return self._json({"error": "no frame"}, 503)
@@ -2201,7 +2179,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                     return self._json({"error": "usage: /api/pixels?at=x,y;x,y"}, 400)
                 self._json({"pixels": out})
             elif path == "/api/art":
-                # /api/art?deck=1: la copertina del brano sul deck (JPEG), come la manda il firmware al display del jog
+                # /api/art?deck=1: the cover art of the track on the deck (JPEG), as the firmware sends it to the jog's display
                 try:
                     with open(art["deck=2" in self.path], "rb") as f:
                         body = f.read()
@@ -2214,7 +2192,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                 self._send(404, b"not found", "text/plain")
 
         def _act(self, path, req):
-            """Esegue un comando; solleva ValueError se i dati non vanno, None = comando sconosciuto."""
+            """Carries out a command; raises ValueError if the data are wrong, None = unknown command."""
             def num(name, lo, hi, kind=int, default=0):
                 v = kind(req.get(name, default))
                 if not lo <= v <= hi:
@@ -2222,8 +2200,8 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                 return v
 
             if booting() and path in ("/api/key", "/api/tap", "/api/turn", "/api/jog", "/api/touch"):
-                # non risponde ancora, come quella vera. Manopole e fader pero' si spostano, e le posizioni valgono; e un dito
-                # che si alza, dallo schermo o dal jog, si alza sempre
+                # it does not answer yet, like the real one. Knobs and faders move, though, and their positions count; and a finger
+                # that is lifted, from the screen or from the jog, is always lifted
                 if not (path == "/api/key" and req.get("op") == Panel.ABSOLUTE or path == "/api/touch" and not req.get("down")
                         or path == "/api/jog" and not req.get("speed")):
                     return True
@@ -2287,7 +2265,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
                         return self._json({"ok": False, "error": "not allowed"}, 403)
                     return self._json(pc.sync(req))
                 if path == "/api/batch":
-                    # piu' comandi in ordine, in una richiesta sola: [["/api/key", {...}], ...]
+                    # several commands in order, in a single request: [["/api/key", {...}], ...]
                     done = [self._act(p, r) for p, r in req[:256]]
                     return self._json({"ok": all(done)})
                 ok = self._act(path, req)
@@ -2345,7 +2323,7 @@ def main():
     def bye(*_):
         usb.closing = True
         player.stop()
-        end = now() + 6                 # le cose piccole ci stanno; una registrazione lunga riprende al prossimo inserimento
+        end = now() + 6                 # small things fit in it; a long recording goes on at the next insertion
         for s in sticks.values():
             try:
                 s.keep(final=True, stop=lambda: now() > end)

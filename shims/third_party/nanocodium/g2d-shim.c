@@ -146,14 +146,14 @@ static unsigned g2d_factor(int func, unsigned sa, unsigned da)
    switch (func & 0xf) { case 1: return 255; case 2: return sa; case 3: return 255 - sa; case 4: return da; case 5: return 255 - da; default: return 0; }
 }
 
-/* xdj-rx3-lab: statistiche dei blit in /tmp/rx3-g2d-stats ogni ~2 s (orologio raw): per tipo di blit
-   (formati sorgente/destinazione, fusione, scala, rotazione, alfa globale) chiamate, pixel e microsecondi. */
+/* Added here: statistics of the blits in /tmp/rx3-g2d-stats every ~2 s (raw clock): for each kind of blit
+   (source/destination formats, blending, scale, rotation, global alpha) calls, pixels and microseconds. */
 extern int clock_gettime(int, void *);
 extern int open(const char *, int, ...);
 extern int write(int, const void *, unsigned);
 extern int close(int);
 static long long g2d_us(void) { struct { long s, ns; } t; clock_gettime(4, &t); return (long long)t.s * 1000000 + t.ns / 1000; }
-struct g2d_kind { int key; unsigned calls, px, us; };   /* 32 bit: niente divisioni a 64 bit (senza libgcc) */
+struct g2d_kind { int key; unsigned calls, px, us; };   /* 32 bits: no 64-bit divisions (there is no libgcc) */
 static struct g2d_kind g2d_kinds[16];
 static long long g2d_stats_at;
 static char *g2d_num(char *p, unsigned v) { char t[12]; int n = 0; do { t[n++] = '0' + (int)(v % 10); v /= 10; } while (v); while (n) *p++ = t[--n]; return p; }
