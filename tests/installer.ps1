@@ -1,0 +1,33 @@
+<#
+  installer.ps1 - the Windows installer: installs the first public version, updates it to the one just built, removes it.
+  Only for GitHub's machines: on a computer in use it would replace, and then remove, the emulator installed there.
+#>
+$ErrorActionPreference = "Stop"
+if (-not $env:GITHUB_ACTIONS) { throw "Only for GitHub's machines: here it would remove the emulator you have installed." }
+$root = Split-Path $PSScriptRoot -Parent
+$version = (Get-Content "$root\VERSION" -Raw).Trim()
+$app = "$env:LOCALAPPDATA\Programs\XDJ-RX3 Emulator"
+$link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\XDJ-RX3 Emulator.lnk"
+
+function Invoke-Quiet([string]$exe) {
+  $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru; $null = $p.Handle
+  if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
+  if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
+}
+function Get-Entry { @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object { $_.PSObject.Properties["DisplayName"] -and $_.DisplayName -like "XDJ-RX3 Emulator*" }) }
+function Assert-That([bool]$ok, [string]$what) { if (-not $ok) { throw "Not so: $what" }; "ok  $what" }
+
+gh release download v1.0.0 --repo $env:GITHUB_REPOSITORY --pattern "*windows-x64.exe" --dir "$env:RUNNER_TEMP\old"
+if ($LASTEXITCODE) { throw "1.0.0 could not be downloaded" }
+Invoke-Quiet (Get-ChildItem "$env:RUNNER_TEMP\old\*.exe").FullName
+Assert-That ((Get-Content "$app\engine.id" -Raw) -like "1.0.0-*") "1.0.0 is installed"
+
+Invoke-Quiet "$root\dist\XDJ-RX3-Emulator-$version-windows-x64.exe"
+foreach ($f in Get-ChildItem "$root\build\windows" -File) { Assert-That ((Get-FileHash $f.FullName).Hash -eq (Get-FileHash "$app\$($f.Name)").Hash) "$($f.Name) is the one just built" }
+$entry = Get-Entry
+Assert-That ($entry.Count -eq 1 -and $entry[0].DisplayVersion -eq $version) "Windows lists it once, as $version"
+Assert-That (Test-Path $link) "it is in the Start menu"
+
+Invoke-Quiet "$app\unins000.exe"
+for ($i = 0; $i -lt 60 -and ((Test-Path "$app\unins000.exe") -or (Get-Entry).Count); $i++) { Start-Sleep -Milliseconds 500 }       # it goes on from a copy of itself
+Assert-That (-not (Test-Path $app) -and -not (Test-Path $link) -and (Get-Entry).Count -eq 0) "nothing is left after uninstalling"
