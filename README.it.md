@@ -135,17 +135,7 @@ In [Firmware e chiave](#firmware-e-chiave) c'è scritto dove prenderli. Vengono 
 Gli schermi e il suono non sono un'imitazione. Il programma che gira dentro la console vera, il *lettore* del firmware, gira anche qui, e da solo disegna, mixa
 e legge le chiavette. Il compito dell'emulatore è fargli credere di essere dentro una XDJ-RX3.
 
-```mermaid
-flowchart TB
-  files["Il tuo aggiornamento e la chiave"] -- "primo avvio, una volta" --> player
-  subgraph engine["Motore: un piccolo Ubuntu"]
-    player["Il lettore del firmware,<br>sotto QEMU"] <--> parts["Sostituti di schermo,<br>suono e pannello"]
-    parts <--> bridge["Ponte"]
-  end
-  usb[("Chiavette USB")] <--> bridge
-  bridge -- "schermo, suono, luci" --> console["La console disegnata"]
-  console -- "tasti, fader, jog, tocco" --> bridge
-```
+<p align="center"><img src="docs/how-it-works.it.webp" width="100%" alt="L'aggiornamento e la chiave si aprono una volta e diventano il lettore del firmware, che gira nel motore, un piccolo Ubuntu. Dei sostituti di schermo, suono e pannello lo collegano al ponte. Il ponte manda schermo, suono e luci alla console disegnata, riceve tasti, fader, jog e tocco, e legge e scrive le chiavette USB."></p>
 
 1. **Il primo avvio prepara la console.** Il file di aggiornamento viene controllato, aperto con la chiave e scompattato nella cartella dei dati dell'emulatore.
    Una dozzina di istruzioni del lettore viene cambiata, perché ha senso solo sull'hardware vero.

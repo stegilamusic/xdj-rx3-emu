@@ -136,17 +136,7 @@ The emulator asks for the two files, once:
 The screens and the sound are not an imitation. The program that runs inside the real console, the firmware's *player*, runs here too, and draws, mixes and
 reads the drives by itself. The emulator's job is to make it believe that it is inside an XDJ-RX3.
 
-```mermaid
-flowchart TB
-  files["Your update file and key"] -- "first start, once" --> player
-  subgraph engine["Engine: a small Ubuntu"]
-    player["The firmware's player,<br>under QEMU"] <--> parts["Stand-ins for<br>screen, sound and panel"]
-    parts <--> bridge["Bridge"]
-  end
-  usb[("USB drives")] <--> bridge
-  bridge -- "screen, sound, lamps" --> console["The drawn console"]
-  console -- "keys, faders, jogs, touch" --> bridge
-```
+<p align="center"><img src="docs/how-it-works.webp" width="100%" alt="Your update and key are opened once and become the firmware's player, which runs in the engine, a small Ubuntu. Stand-ins for screen, sound and panel connect it to the bridge. The bridge sends screen, sound and lamps to the drawn console, receives keys, faders, jogs and touch, and reads and writes the USB drives."></p>
 
 1. **The first start prepares the console.** Your update file is checked, opened with your key and unpacked into the emulator's data folder. About a dozen
    instructions of the player are changed, because they only make sense on the real hardware.
