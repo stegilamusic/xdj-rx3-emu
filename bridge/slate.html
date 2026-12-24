@@ -1016,7 +1016,7 @@ const VU = {}, THR = [-24, -15, -9, -6, -3, 0, 3, 6, 9, 12, 15];
   T(svg, xr, 598.5, "BOOTH MONITOR", 8.2); knob({ x: xr, y: 626, type: "dark", keys: [[0x4404, 0]], name: "BOOTH MONITOR", ends: ["–∞", "0"], endX: 18 });
   T(svg, xr, 667.5, "BEAT FX", 8.6); T(svg, xr, 677.5, "BEAT", 7);
   L(svg, xr - 5, 693, xr + 5, 693); rectKey({ x: xr - 18.6, y: 693, w: 27, h: 18, icon: "left", size: 5.4, keys: [[0x4490, 0]], name: "BEAT ◀" }); rectKey({ x: xr + 18.6, y: 693, w: 27, h: 18, icon: "right", size: 5.4, keys: [[0x4491, 0]], name: "BEAT ▶" });
-  roundKey({ x: xr, y: 736, R: 16.4, face: .86, legend: "TAP", size: 8, legendCol: "#1f6a2a", keys: [[0x4492, 0]], name: "TAP (con SHIFT: AUTO)", lamp: { id: 47, color: C.green, mode: "ring", w: 1.8, text: true } }); tag(svg, xr, 763, "AUTO", false, 6, "shf1 shf2");
+  roundKey({ x: xr, y: 736, R: 16.4, face: .86, legend: "TAP", size: 8, legendCol: "#1f6a2a", keys: [[0x4492, 0]], name: "TAP (with SHIFT: AUTO)", lamp: { id: 47, color: C.green, mode: "ring", w: 1.8, text: true } }); tag(svg, xr, 763, "AUTO", false, 6, "shf1 shf2");
   const fx = [[0, "DELAY", 1062, 824, "end", 20], [1, "ECHO", 1055, 816, "end", 17], [2, "PING PONG", 1052.5, 808, "end", 29], [3, "SPIRAL", 1051.5, 800, "end", 23], [5, "REVERB", 1053, 792, "end", 25], [9, "TRANS", 1058, 784, "end", 21], [8, "FILTER", 1069, 776, "end", 21],
     [6, "FLANGER", 1080, 776, "start", 28], [7, "PHASER", 1091, 784, "start", 25], [12, "PITCH", 1096, 792, "start", 20], [11, "SLIP ROLL", 1098, 800, "start", 28], [10, "ROLL", 1098, 808, "start", 16], [13, "VINYL BRAKE", 1094.5, 816, "start", 34], [4, "HELIX", 1088, 824, "start", 19]]
     .map(([v, t, x, y, a, len], i) => [v, t, -156 + 24 * i, x, y, a, len]);
@@ -1124,15 +1124,20 @@ const RING = 32768; let au = null, soundOn = false, native = null, nativeSent = 
 const prefs = Object.assign({ audio: true, src: "master", vol: .8, direct: true, told: false }, JSON.parse(localStorage.getItem("rx3") || "{}"));
 const savePrefs = () => localStorage.setItem("rx3", JSON.stringify(prefs));
 async function startPage() {
-  if (au || !window.SharedArrayBuffer) return;
+  if (au) return;
   const ctx = new AudioContext({ latencyHint: 0 }), me = au = { ctx, worker: null };
   try {
     await ctx.audioWorklet.addModule("/audio-worklet.js");
     if (au !== me) return;
-    me.sab = new SharedArrayBuffer(64 + RING * 4); me.head = new Int32Array(me.sab, 0, 16);
+    me.sab = window.SharedArrayBuffer && new SharedArrayBuffer(64 + RING * 4); me.head = new Int32Array(me.sab || 64, 0, 16);
     me.node = new AudioWorkletNode(ctx, "rx3-audio", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { sab: me.sab, frames: RING } });
     me.gain = ctx.createGain(); me.gain.gain.value = prefs.vol ** 2; me.node.connect(me.gain).connect(ctx.destination);
-    me.worker = new Worker("/rt-worker.js"); me.worker.postMessage({ sab: me.sab, frames: RING, src: prefs.src });
+    me.worker = new Worker("/rt-worker.js");
+    if (me.sab) me.worker.postMessage({ sab: me.sab, frames: RING, src: prefs.src });
+    else {                                           // no shared memory (WebKit in an app): the worker sends the pieces to the AudioWorklet
+      const { port1, port2 } = new MessageChannel(); me.node.port.onmessage = e => { me.head = e.data; };
+      me.node.port.postMessage(port2, [port2]); me.worker.postMessage({ port: port1, src: prefs.src }, [port1]);
+    }
   } catch (e) { console.error(e); stopPage(); }
   if (ctx.state === "suspended") ctx.resume().catch(() => {});       // closed before starting: not an error
 }
@@ -1385,7 +1390,7 @@ link.on.up = () => { nativeSent = ""; restorePanel(); readDrives(); };
 link.on.down = () => { setState("bad", "Disconnected"); };
 let wasReady = null;
 link.on.status = s => {
-  showPower(s); setState(!powered ? "" : dead(s) ? "bad" : s.control_ready ? "ok" : "warn", !powered ? "Spenta" : dead(s) ? "Stopped" : s.control_ready ? "Running" : "Starting");
+  showPower(s); setState(!powered ? "" : dead(s) ? "bad" : s.control_ready ? "ok" : "warn", !powered ? "Switched off" : dead(s) ? "Stopped" : s.control_ready ? "Running" : "Starting");
   stats.fps = s.fps; soundStatus(s.sound); for (const ch of [1, 2]) jogs[ch].art(s.art?.[ch - 1] || "");
   if (s.control_ready && wasReady === false) restorePanel(); wasReady = s.control_ready;
   for (const u of s.usb) { usbState[u.slot] = u; drawUsb(u.slot); }

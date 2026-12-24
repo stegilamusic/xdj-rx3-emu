@@ -198,7 +198,7 @@ def stand_ins(root, version):
         os.chmod(p, 0o666)
     for d in ("dev", "proc", "sys"):
         shutil.rmtree(os.path.join(root, d), ignore_errors=True)
-    for d in ("dev/snd", "dev/shm", "dev/pts", "proc/self", "root/settings", "root/rbp", "root/gui", "tmp", "var/tmp", "mnt", "run", "hostproc",
+    for d in ("dev/snd", "dev/shm", "dev/pts", "proc/self", "root/settings", "root/rbp", "root/gui", "tmp", "var/tmp", "mnt", "run",
               "media/usb1", "media/usb2", "media/usb3", "media/usb4", "usr/lib/disabled"):
         os.makedirs(os.path.join(root, d), exist_ok=True)
     os.chmod(os.path.join(root, "tmp"), 0o1777)

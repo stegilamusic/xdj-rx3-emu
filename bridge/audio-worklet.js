@@ -1,5 +1,6 @@
 // audio-worklet.js - plays the firmware's samples with the least possible delay.
-// The worker writes into the ring (SharedArrayBuffer), here it is read. The reserve adjusts itself: the lowest point it
+// The worker writes into the ring (SharedArrayBuffer), here it is read; where memory cannot be shared, the pieces come as messages and
+// the ring is written here. The reserve adjusts itself: the lowest point it
 // falls to is watched and kept at `margin`, changing the speed very slightly (0.4% at most, it is not heard).
 // If the reserve runs out (a gap) it fades, waits a moment and from then on keeps a slightly higher margin; if it does
 // not happen for 20 seconds, the margin falls again. If instead the reserve is too large (the page had stopped a moment) it jumps
@@ -13,7 +14,9 @@ class Rx3Audio extends AudioWorkletProcessor {
   constructor(o) {
     super();
     const { sab, frames } = o.processorOptions;
-    this.head = new Int32Array(sab, 0, 16); this.ring = new Int16Array(sab, 64, frames * 2); this.mask = frames - 1;
+    const memory = sab || new ArrayBuffer(64 + frames * 4);
+    this.head = new Int32Array(memory, 0, 16); this.ring = new Int16Array(memory, 64, frames * 2); this.mask = frames - 1; this.tell = !sab;
+    this.port.onmessage = e => { e.data.onmessage = m => this.take(new Int16Array(m.data)); };
     this.step = RATE_IN / sampleRate; this.speed = 0;
     const cut = Math.min(1, 1 / this.step) * .96;
     this.fir = new Float32Array((PHASES + 1) * TAPS);
@@ -59,12 +62,18 @@ class Rx3Audio extends AudioWorkletProcessor {
     this.pos = (pos + jump) | 0; this.frac = frac; this.gain = g; this.lastL = L[n - 1]; this.lastR = R[n - 1];
     this.winLeft -= n * this.step;
     if (this.winLeft <= 0) {
+      if (this.tell) this.port.postMessage(head);
       if (this.low - this.margin > ms(12)) this.jump = Math.floor(this.low - this.margin);
       this.winLeft = ms(250); this.speed = Math.max(-.004, Math.min(.004, (this.low - this.margin) / RATE_IN)); this.low = 1e9;
       this.calm += .25; if (this.calm > 20) { this.calm = 15; this.margin = Math.max(ms(2), this.margin - ms(.5)); }
     }
     Atomics.store(head, 3, fill); Atomics.store(head, 4, this.margin);
     return true;
+  }
+  take(d) {
+    const ring = this.ring, at = (this.head[0] & this.mask) * 2, first = Math.min(d.length, ring.length - at);
+    ring.set(d.subarray(0, first), at); if (first < d.length) ring.set(d.subarray(first), 0);
+    this.head[0] = (this.head[0] + d.length / 2) | 0;
   }
   tail(L, R, n) { for (let i = 0; i < n; i++) { this.lastL *= .97; this.lastR *= .97; L[i] = this.lastL; R[i] = this.lastR; } }
 }

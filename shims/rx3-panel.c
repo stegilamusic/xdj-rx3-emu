@@ -43,11 +43,12 @@ static unsigned hex(const char **p)
    }
 }
 
-/* "00008000-0050a000 r-xp ..." for each area. The /proc of the chroot is a stand-in: the bridge mounts the true one in /hostproc. */
+/* "00008000-0050a000 r-xp ..." for each area. The chroot's /proc is a stand-in, but qemu answers this path itself, with the addresses as
+ * the player sees them; the real file has the computer's, which are others when the emulator runs without root. */
 static void read_areas(void)
 {
    static char text[128 << 10];
-   int f = open("/hostproc/self/maps", O_RDONLY), n = 0;
+   int f = open("/proc/self/maps", O_RDONLY), n = 0;
    area_count = 0;
    if (f < 0) return;
    for (long got; n < (int)sizeof text - 1 && (got = read(f, text + n, sizeof text - 1 - n)) > 0; ) n += got;

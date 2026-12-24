@@ -44,9 +44,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with: { path: "files/vm-amd64", key: "vm-amd64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil python3-cryptography genisoimage util-linux-extra qemu-system-x86 virtiofsd nodejs
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil python3-cryptography genisoimage util-linux-extra qemu-system-x86 virtiofsd nodejs dosfstools bindfs
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
+      - name: Saving to the USB drives, FAT32 included
+        run: sudo python3 -m unittest tests.test_usb -v
       - name: Scripts and pages parse
         run: |
           bash -n engine/*.sh linux/*.sh macos/*.sh

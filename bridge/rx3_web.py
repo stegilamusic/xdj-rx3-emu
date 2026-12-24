@@ -821,7 +821,7 @@ class Settings:
     def first_time(self):
         if not os.path.exists(self.mark) and self.set_hotcue(True):
             with open(self.mark, "w") as f:
-                f.write("acceso la prima volta\n")
+                f.write("turned on the first time\n")
 
 
 class Restarted(Exception):
@@ -1078,7 +1078,7 @@ class UsbStick:
         os.replace(mounts + ".tmp", mounts)
 
     def _sources(self):
-        """Coppie (file sorgente, percorso relativo sulla chiavetta)."""
+        """Pairs (source file, relative path on the drive)."""
         out = []
         for base, dirs, files in os.walk(self.src):
             dirs.sort()
@@ -1604,15 +1604,6 @@ class Player:
                 with open(p, "w"):
                     pass
                 subprocess.run(["mount", "--bind", "/dev/" + name, p], check=True)
-        # the chroot's /proc is the pretended one of the firmware; the control shim reads the
-        # real memory maps from /hostproc/self/maps to find the state of the lamps
-        # (LedManager) e pubblicarlo in /tmp/rx3-leds insieme ai livelli dei canali.
-        hp = os.path.join(self.chroot, "hostproc")
-        os.makedirs(hp, exist_ok=True)
-        if not os.path.ismount(hp):
-            r = subprocess.run(["mount", "-t", "proc", "proc", hp], capture_output=True, text=True)
-            if r.returncode:
-                print(f"warning: /hostproc not mounted ({r.stderr.strip()}): no lamps", flush=True)
 
     AUTO_RETRIES = 3     # automatic restarts if the player dies within the first 60 s
 

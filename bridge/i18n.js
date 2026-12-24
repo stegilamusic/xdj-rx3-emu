@@ -129,6 +129,8 @@ text: {
 "Sound on": "Suono acceso",
 "Sound off": "Suono spento",
 "Double click": "Doppio clic",
+"Switched off": "Spenta",
+"TAP (with SHIFT: AUTO)": "TAP (con SHIFT: AUTO)",
 "Running": "In funzione",
 "View": "Visualizza",
 "Disconnected": "Scollegata",

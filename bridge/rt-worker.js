@@ -116,9 +116,12 @@ function screen(canvas) {
 }
 
 // ---------------------------------------------------------------- audio: from the WebSocket to the ring read by the AudioWorklet
-let stopAudio = null;
-function audio({ sab, frames, src }) {
+// `port`: straight to the AudioWorklet as messages, where memory cannot be shared.
+let stopAudio = null, toWorklet = null;
+function audio({ sab, port, frames, src }) {
   if (stopAudio) stopAudio();
+  toWorklet = port || toWorklet;
+  if (!sab) { stopAudio = keepOpen(`/ws/audio?src=${src}`, buf => toWorklet.postMessage(buf, [buf]), on => postMessage({ audio: on })); return; }
   const head = new Int32Array(sab, 0, 16), ring = new Int16Array(sab, 64, frames * 2);
   let w = Atomics.load(head, 0);
   stopAudio = keepOpen(`/ws/audio?src=${src}`, buf => {
@@ -128,4 +131,4 @@ function audio({ sab, frames, src }) {
   }, on => postMessage({ audio: on }));
 }
 
-onmessage = e => { const m = e.data; if (m.canvas) screen(m.canvas); else if (m.size) resize?.(...m.size); else if ("waves" in m) setWaves?.(m.waves); else if (m.sab) audio(m); else if (m.stop && stopAudio) { stopAudio(); stopAudio = null; } };
+onmessage = e => { const m = e.data; if (m.canvas) screen(m.canvas); else if (m.size) resize?.(...m.size); else if ("waves" in m) setWaves?.(m.waves); else if (m.src) audio(m); else if (m.stop && stopAudio) { stopAudio(); stopAudio = null; } };
