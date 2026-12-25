@@ -57,6 +57,20 @@ Name: "{autodesktop}\{#Product}"; Filename: "{app}\{#Product}.exe"; WorkingDir: 
 Filename: "{app}\{#Product}.exe"; Description: "{cm:LaunchProgram,{#Product}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+{ Windows remembers a program's icon by its path: after an update it would go on showing the old one. It has to be told file by file,
+  a general notice (ChangesAssociations) does not reach the taskbar. }
+procedure SHChangeNotify(Event: Integer; Flags: Cardinal; Item: String; Nothing: Integer); external 'SHChangeNotify@shell32.dll stdcall';
+procedure CurStepChanged(Step: TSetupStep);
+var Link: String;
+begin
+  if Step <> ssPostInstall then exit;
+  Link := '\{#Product}.lnk';
+  SHChangeNotify($2000, $1005, ExpandConstant('{app}\{#Product}.exe'), 0);      { SHCNE_UPDATEITEM, SHCNF_PATHW and SHCNF_FLUSH }
+  SHChangeNotify($2000, $1005, ExpandConstant('{autoprograms}') + Link, 0);
+  SHChangeNotify($2000, $1005, ExpandConstant('{autodesktop}') + Link, 0);
+  SHChangeNotify($2000, $1005, ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar') + Link, 0);
+end;
+
 { The console lives in a WSL distribution of its own: it is removed only if asked. A silent uninstall keeps it. }
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var Code: Integer;

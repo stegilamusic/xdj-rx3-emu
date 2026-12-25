@@ -10,9 +10,12 @@ $app = "$env:LOCALAPPDATA\Programs\XDJ-RX3 Emulator"
 $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\XDJ-RX3 Emulator.lnk"
 
 function Invoke-Quiet([string]$exe) {
-  $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru; $null = $p.Handle
+  $log = "$env:RUNNER_TEMP\setup.log"; Remove-Item $log -ErrorAction SilentlyContinue
+  $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/LOG=$log`"" -PassThru; $null = $p.Handle
   if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
   if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
+  $wrong = Select-String -Path $log -Pattern "exception|runtime error|could not call" -ErrorAction SilentlyContinue       # its own code can fail without a word
+  if ($wrong) { throw "$exe says: $($wrong[0].Line)" }
 }
 function Get-Entry { @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object { $_.PSObject.Properties["DisplayName"] -and $_.DisplayName -like "XDJ-RX3 Emulator*" }) }
 function Assert-That([bool]$ok, [string]$what) { if (-not $ok) { throw "Not so: $what" }; "ok  $what" }

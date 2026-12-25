@@ -26,7 +26,7 @@ using Microsoft.Web.WebView2.Core;
 
 [assembly: AssemblyTitle("XDJ-RX3 Emulator")]
 [assembly: AssemblyProduct("XDJ-RX3 Emulator")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
 
 /// A problem to explain to the person using the program, with the buttons that lead out of it.
 class Trouble : Exception {
