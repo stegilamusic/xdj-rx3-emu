@@ -26,7 +26,7 @@ using Microsoft.Web.WebView2.Core;
 
 [assembly: AssemblyTitle("XDJ-RX3 Emulator")]
 [assembly: AssemblyProduct("XDJ-RX3 Emulator")]
-[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
 
 /// A problem to explain to the person using the program, with the buttons that lead out of it.
 class Trouble : Exception {
@@ -62,7 +62,7 @@ class Memory {
 class Machine {
   static readonly HttpClient Http = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(4) };
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
-  public bool Running; Process engine; readonly List<Process> helpers = new List<Process>();
+  public bool Running; Process engine; readonly List<Process> helpers = new List<Process>(); int round;
   readonly Action<string, string, double> say;
   public Machine(Action<string, string, double> say) { this.say = say; }
   static string T(string s) { return Words.T(s); }
@@ -173,14 +173,16 @@ class Machine {
 
   /// The two that must run on Windows: the PC's USB drives, and the sound straight to the sound card. They end with this program.
   void Helpers(string token) {
-    CloseHelpers(); var me = Process.GetCurrentProcess().Id;
+    CloseHelpers(); var me = Process.GetCurrentProcess().Id; int mine; lock (helpers) mine = round;
     var drives = "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Env.Program, "pc-drives.ps1") + "\" -Port " + Env.Port + " -ParentId " + me + " -Distro " + Env.Distro;
     foreach (var h in new[] { new[] { "powershell.exe", drives }, new[] { Path.Combine(Env.Program, "rx3-sound.exe"), "--port " + Env.Port + " --parent " + me } }) {
       var info = new ProcessStartInfo(h[0], h[1]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Env.Data }; info.EnvironmentVariables["RX3_PC_TOKEN"] = token;
-      try { helpers.Add(Process.Start(info)); } catch { }          // without: no drives, or the sound from the page
+      // not from here: an antivirus can hold a program back for half a minute while it looks at it, and the window would freeze with it.
+      // Without them there are no drives, and the sound comes from the page
+      Task.Run(() => { try { var p = Process.Start(info); lock (helpers) if (mine == round) { helpers.Add(p); return; } p.Kill(); } catch { } });
     }
   }
-  void CloseHelpers() { foreach (var p in helpers) try { if (!p.HasExited) p.Kill(); } catch { } helpers.Clear(); }
+  void CloseHelpers() { lock (helpers) { round++; foreach (var p in helpers) try { if (!p.HasExited) p.Kill(); } catch { } helpers.Clear(); } }
 
   /// The engine ejects the drives (that is when the last changes are written), then it is stopped. Returns what could not be saved.
   /// It also remembers what was in the ports, and puts it back the next time.

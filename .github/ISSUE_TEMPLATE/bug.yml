@@ -15,7 +15,7 @@ body:
     validations: { required: true }
   - type: input
     id: version
-    attributes: { label: Version of the emulator, placeholder: 1.0.2 }
+    attributes: { label: Version of the emulator, placeholder: 1.0.3 }
     validations: { required: true }
   - type: input
     id: sound

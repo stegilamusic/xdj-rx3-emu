@@ -1,4 +1,8 @@
-- **Windows: the new icon shows at once after an update.** With 1.0.1 the desktop and the taskbar could go on showing the old one. Nothing else changes.
+- **Windows: the window no longer freezes at the start while an antivirus looks at the program.** The console was ready, but its page could come up to half a minute later. Now it opens at once, and the direct sound joins in as soon as the antivirus lets it through. Nothing else changes.
+
+New in 1.0.2:
+
+- **Windows: the new icon shows at once after an update.** With 1.0.1 the desktop and the taskbar could go on showing the old one.
 
 New in 1.0.1:
 
@@ -14,4 +18,4 @@ You need your own copy of the firmware update 1.20 and its key: neither is inclu
 - **Linux** x64 and ARM64, kernel 6.7 or later: `.deb`, `.rpm`, `.tar.gz`
 - **macOS** 13 or later, Apple silicon and Intel: `.dmg` (experimental)
 
-The files are not signed: check them with `SHA256SUMS.txt`.
+The files are not signed: check them with `SHA256SUMS.txt`. An antivirus may hold the Windows installer back, or close it before it has installed anything; the version you have then stays as it is.
