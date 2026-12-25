@@ -108,8 +108,9 @@ jobs:
   macos:
     needs: engine
     if: startsWith(github.ref, 'refs/tags/') || inputs.macos
-    strategy: { fail-fast: false, matrix: { include: [ { arch: arm64, engine: arm64, os: macos-15 }, { arch: x86_64, engine: amd64, os: macos-15-intel } ] } }
-    runs-on: ${{ matrix.os }}
+    # both on an Intel Mac: the compiler makes either, and GitHub can be without a free Apple silicon Mac for a long time
+    strategy: { fail-fast: false, matrix: { include: [ { arch: arm64, engine: arm64 }, { arch: x86_64, engine: amd64 } ] } }
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -117,13 +118,28 @@ jobs:
       - run: |
           python3 -m venv /tmp/v && /tmp/v/bin/pip install --quiet pillow && /tmp/v/bin/python tools/make-icons.py build/icons
           bash macos/build.sh ${{ matrix.arch }} files/vm-${{ matrix.engine }}
+          got=$(lipo -archs "build/macos/XDJ-RX3 Emulator.app/Contents/MacOS/XDJ-RX3 Emulator"); echo "the program is for: $got"; [[ $got == "${{ matrix.arch }}" ]]
       - name: The app starts its engine (where the runner allows virtual machines)
+        if: matrix.arch == 'x86_64'
         run: |
           mkdir -p report
           perl -e 'alarm 150; exec @ARGV' "build/macos/XDJ-RX3 Emulator.app/Contents/MacOS/XDJ-RX3 Emulator" --selftest "$PWD/report" || echo "exit code $?"
           cat report/report.txt || true
       - uses: actions/cache/save@v4
         with: { path: dist, key: "dist-macos-${{ matrix.arch }}-${{ github.sha }}-${{ github.run_id }}" }
+
+  # The Apple silicon app opened on such a Mac. The release does not wait for it: there may be no free one.
+  macos-arm64-opens:
+    needs: macos
+    continue-on-error: true
+    runs-on: macos-15
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: dist, key: "dist-macos-arm64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
+      - run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/image dist/*-macos-arm64.dmg; codesign --verify --strict "/tmp/image/XDJ-RX3 Emulator.app"; mkdir -p report
+          perl -e 'alarm 150; exec @ARGV' "/tmp/image/XDJ-RX3 Emulator.app/Contents/MacOS/XDJ-RX3 Emulator" --selftest "$PWD/report" || echo "exit code $?"
+          cat report/report.txt          # written by the app itself: without it, the app did not open
 
   # ------------------------------------------------------------------ a draft release: a person publishes it
   release:
@@ -138,9 +154,9 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: dist, key: "dist-linux-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true }
       - uses: actions/cache/restore@v4
-        with: { path: dist, key: "dist-macos-arm64-${{ github.sha }}-${{ github.run_id }}" }
+        with: { path: dist, key: "dist-macos-arm64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: "${{ inputs.macos }}" }
       - uses: actions/cache/restore@v4
-        with: { path: dist, key: "dist-macos-x86_64-${{ github.sha }}-${{ github.run_id }}" }
+        with: { path: dist, key: "dist-macos-x86_64-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: "${{ inputs.macos }}" }
       - run: |
           tag="v$(cat VERSION)"
           (cd dist && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
