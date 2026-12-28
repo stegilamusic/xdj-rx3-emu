@@ -11,6 +11,8 @@
 #>
 param([switch]$Check, [string]$Msi)
 $ErrorActionPreference = "Stop"
+# Only the modules of this Windows PowerShell: started from PowerShell 7 it would find that one's first, and they do not load here
+$env:PSModulePath = "$PSHOME\Modules"
 
 # The installer is a 32-bit program, and what it starts can be too: from there dism.exe does not work and the registry is another one
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {

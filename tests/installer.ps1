@@ -33,6 +33,7 @@ $kernel = "$env:SystemRoot\System32\lxss\tools\kernel"
 if (Test-Path $kernel) { Rename-Item $kernel "kernel.aside" }
 Assert-That ((Get-Wsl) -band 8) "wsl.ps1 finds that WSL is missing"
 
+# this is PowerShell 7, and setup inherits its module path: wsl.ps1 has to work all the same
 Invoke-Quiet "$root\dist\XDJ-RX3-Emulator-$version-windows-x64.exe"
 Select-String -Path "$env:RUNNER_TEMP\setup.log" -Pattern "wsl" | ForEach-Object { "    " + $_.Line }
 foreach ($f in Get-ChildItem "$root\build\windows" -File) { Assert-That ((Get-FileHash $f.FullName).Hash -eq (Get-FileHash "$app\$($f.Name)").Hash) "$($f.Name) is the one just built" }

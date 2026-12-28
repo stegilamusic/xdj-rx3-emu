@@ -10,6 +10,8 @@
 param([int]$Port = 4480, [int]$ParentId = 0, [string]$Distro = "xdj-rx3-emulator", [string]$Dir = "/pc", [string]$Token = $env:RX3_PC_TOKEN)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+# Only the modules of this Windows PowerShell: started from PowerShell 7 it would find that one's first, and they do not load here
+$env:PSModulePath = "$PSHOME\Modules"
 $env:WSL_UTF8 = "1"
 $url = "http://127.0.0.1:$Port/api/pc/sync"
 
