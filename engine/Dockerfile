@@ -7,19 +7,28 @@ COPY shims /src/shims
 COPY bridge/rx3rt.c /src/bridge/
 COPY engine/build-shims.sh /src/engine/
 RUN CC_HOST=true bash /src/engine/build-shims.sh /out && rm -f /out/rx3rt.so
+COPY engine/qemu-check.c /src/engine/
+RUN arm-linux-gnueabi-gcc -O2 -march=armv7-a -marm -mfpu=neon -mfloat-abi=softfp -ffreestanding -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables \
+    -fno-pic -no-pie -nostdlib -static -Wall -o /qemu-check /src/engine/qemu-check.c -lgcc
 
 FROM ubuntu:24.04 AS native
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
 COPY bridge/rx3rt.c /src/
 RUN mkdir /out && gcc -O3 -shared -fPIC -Wall -o /out/rx3rt.so /src/rx3rt.c -lpthread
 
-FROM ubuntu:24.04 AS engine
 # qemu 8.2 on purpose: it is the one the emulator is tuned and tested with. Only the ARM interpreter is kept.
+FROM ubuntu:24.04 AS qemu
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev python3 ca-certificates
+COPY engine/build-qemu.sh engine/patch-qemu.py engine/qemu-fast.c /src/
+COPY --from=arm /qemu-check /src/
+RUN bash /src/build-qemu.sh /out /src/qemu-check
+
+FROM ubuntu:24.04 AS engine
+COPY --from=qemu /out /tmp/qemu
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pil python3-cryptography bindfs fuse3 kmod \
- && cd /tmp && apt-get download qemu-user-static && dpkg-deb -x qemu-user-static*.deb q \
- && install -Dm755 q/usr/bin/qemu-arm-static /usr/bin/qemu-arm-static \
- && install -Dm644 q/usr/share/doc/qemu-user-static/copyright /usr/share/doc/qemu-user-static/copyright \
- && dpkg-query -W -f '${Package} ${Version}\n' > /usr/share/doc/packages.txt && ls qemu-user-static*.deb >> /usr/share/doc/packages.txt \
+ && install -Dm755 /tmp/qemu/qemu-arm-static /usr/bin/qemu-arm-static \
+ && install -Dm644 /tmp/qemu/copyright /usr/share/doc/qemu-user-static/copyright \
+ && dpkg-query -W -f '${Package} ${Version}\n' > /usr/share/doc/packages.txt && cat /tmp/qemu/package >> /usr/share/doc/packages.txt \
  && rm -rf /tmp/* /var/lib/apt/lists/* /var/cache/apt/* /var/log/* /usr/share/man/* /usr/share/locale/* \
  && mkdir -p /data /pc /user /host /volumes
 RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
@@ -30,7 +39,7 @@ COPY --from=arm /out /opt/rx3/lib
 COPY --from=native /out /opt/rx3/lib
 COPY engine/wsl.conf /etc/wsl.conf
 ARG RX3_ID=dev
-RUN echo "$RX3_ID" > /opt/rx3/ID && rm -f /opt/rx3/engine/Dockerfile /opt/rx3/engine/build-shims.sh /opt/rx3/engine/wsl.conf /opt/rx3/bridge/rx3rt.c && chmod 755 /opt/rx3/engine/*.sh \
+RUN echo "$RX3_ID" > /opt/rx3/ID && rm -f /opt/rx3/engine/Dockerfile /opt/rx3/engine/build-shims.sh /opt/rx3/engine/wsl.conf /opt/rx3/engine/build-qemu.sh /opt/rx3/engine/patch-qemu.py /opt/rx3/engine/qemu-*.c /opt/rx3/bridge/rx3rt.c && chmod 755 /opt/rx3/engine/*.sh \
  && python3 -m compileall -q /opt/rx3 && test -x /usr/bin/qemu-arm-static && test -f /opt/rx3/lib/rx3shim.so && test -f /opt/rx3/lib/rx3rt.so
 
 # macOS: the same engine as the disk of a virtual machine, with Ubuntu's kernel and only the modules it needs.

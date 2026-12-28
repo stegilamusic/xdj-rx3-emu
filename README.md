@@ -56,7 +56,7 @@ Get the file for your system from the **[latest release](https://github.com/steg
 
 | System | File | Notes |
 |---|---|---|
-| **Windows** 10 (2004) or 11, x64 | `windows-x64.exe` | Needs WSL, a part of Windows; the emulator tells you if it is missing. [Guide](docs/windows.md) |
+| **Windows** 10 (2004) or 11, x64 | `windows-x64.exe` | Runs on WSL, a part of Windows: the installer puts it in if it is missing. [Guide](docs/windows.md) |
 | **Ubuntu, Debian, Mint** | `linux-amd64.deb`, `linux-arm64.deb` | Kernel 6.7 or later. Best with a Chromium-family browser. [Guide](docs/linux.md) |
 | **Fedora, openSUSE** | `linux-amd64.rpm`, `linux-arm64.rpm` | As above |
 | **macOS** 13 or later | `macos-arm64.dmg` (Apple silicon), `macos-x86_64.dmg` (Intel) | Experimental. [Guide](docs/macos.md) |

@@ -10,8 +10,8 @@ extern void free(void *);
 extern void *dlsym(void *, const char *);
 
 static int fb_fd = -1;
-static unsigned char *fb_base;
-static unsigned long fb_len;
+unsigned char *rx3_screen;        /* also for rx3-blit.c */
+unsigned long rx3_screen_len;
 
 static int str_eq(const char *a, const char *b)
 {
@@ -44,7 +44,7 @@ void *mmap(void *a, unsigned long len, int prot, int flags, int fd, long off)
    static void *(*real)(void *, unsigned long, int, int, int, long);
    if (!real) real = dlsym((void *)-1, "mmap");
    void *r = real(a, len, prot, flags, fd, off);
-   if (r != (void *)-1 && fd >= 0 && fd == fb_fd && off == 0) { fb_base = r; fb_len = len; }
+   if (r != (void *)-1 && fd >= 0 && fd == fb_fd && off == 0) { rx3_screen = r; rx3_screen_len = len; }
    return r;
 }
 
@@ -53,7 +53,7 @@ void *mmap64(void *a, unsigned long len, int prot, int flags, int fd, long long 
    static void *(*real)(void *, unsigned long, int, int, int, long long);
    if (!real) real = dlsym((void *)-1, "mmap64");
    void *r = real(a, len, prot, flags, fd, off);
-   if (r != (void *)-1 && fd >= 0 && fd == fb_fd && off == 0) { fb_base = r; fb_len = len; }
+   if (r != (void *)-1 && fd >= 0 && fd == fb_fd && off == 0) { rx3_screen = r; rx3_screen_len = len; }
    return r;
 }
 
@@ -97,7 +97,7 @@ int g2d_copy(void *h, struct g2d_buf *d, struct g2d_buf *s, int size)
 static unsigned char *g2d_ptr(int paddr)
 {
    unsigned long p = (unsigned long)(unsigned)paddr;
-   if (fb_base && p < fb_len) return fb_base + p;
+   if (rx3_screen && p < rx3_screen_len) return rx3_screen + p;
    return (unsigned char *)p;
 }
 

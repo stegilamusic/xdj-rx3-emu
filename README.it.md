@@ -55,7 +55,7 @@ Il file per il proprio sistema è nell'**[ultima versione](https://github.com/st
 
 | Sistema | File | Note |
 |---|---|---|
-| **Windows** 10 (2004) o 11, x64 | `windows-x64.exe` | Serve WSL, che fa parte di Windows; se manca, l'emulatore lo dice. [Guida](docs/windows.md) |
+| **Windows** 10 (2004) o 11, x64 | `windows-x64.exe` | Gira su WSL, che fa parte di Windows: se manca, ce lo mette l'installer. [Guida](docs/windows.md) |
 | **Ubuntu, Debian, Mint** | `linux-amd64.deb`, `linux-arm64.deb` | Kernel 6.7 o successivo. Meglio con un browser della famiglia Chromium. [Guida](docs/linux.md) |
 | **Fedora, openSUSE** | `linux-amd64.rpm`, `linux-arm64.rpm` | Come sopra |
 | **macOS** 13 o successivo | `macos-arm64.dmg` (Apple silicon), `macos-x86_64.dmg` (Intel) | Sperimentale. [Guida](docs/macos.md) |

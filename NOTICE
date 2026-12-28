@@ -24,6 +24,11 @@ THIRD-PARTY SOFTWARE IN THE INSTALLERS
   Ubuntu 24.04 packages (Python, Pillow, cryptography, bindfs, GNU userland and others), each under its own licence, in the engine's
       /usr/share/doc/<package>/copyright. The list with versions is /usr/share/doc/packages.txt; the sources are at
       https://packages.ubuntu.com and https://launchpad.net/ubuntu.
-  QEMU (qemu-arm-static, Ubuntu package qemu-user-static), GNU GPL version 2: https://launchpad.net/ubuntu/+source/qemu
+  QEMU (qemu-arm-static, Ubuntu package qemu-user-static 1:8.2.2+ds-0ubuntu1.20), GNU GPL version 2. Sources of that version:
+      https://launchpad.net/ubuntu/+source/qemu/1:8.2.2+ds-0ubuntu1.20. CHANGED by this project in December 2026, on x86-64 only: seven
+      functions are replaced with those of engine/qemu-fast.c, by engine/patch-qemu.py and engine/build-qemu.sh. The result is under the
+      GNU GPL version 2 as a whole; those three files are its other sources, and are in this repository.
   Linux kernel (macOS app only, Ubuntu package linux-image-*-generic), GNU GPL version 2: https://launchpad.net/ubuntu/+source/linux
+  Windows Subsystem for Linux 3.0.5 (Windows only), Microsoft's own installation package, unchanged. Sources and licence at
+      https://github.com/microsoft/WSL; the notices of what it contains are in C:\Program Files\WSL\NOTICE.txt once installed.
   Microsoft Edge WebView2 SDK (Windows only), licence in WebView2-LICENSE.txt in the program's folder.

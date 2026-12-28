@@ -18,7 +18,7 @@ one thing more:
 - *Ubuntu 23.10 and later* only let programs with an AppArmor profile do this. The `.deb` installs one. With the `.tar.gz`, copy
   `usr/share/doc/xdj-rx3-emulator/apparmor.profile` to `/etc/apparmor.d/xdj-rx3-emulator` and run `sudo apparmor_parser -r` on it; the program must be in `/usr`.
 - *Older kernels* (Debian 12, Ubuntu 22.04) cannot register QEMU for one user only. Install your distribution's `qemu-user-static` (with its binfmt
-  registration) and the emulator uses that.
+  registration) and the emulator uses that. It is slower than the emulator's own: with other programs busy the sound can slow down.
 
 **USB drives** appear when your desktop has mounted them (in `/media` or `/run/media`).
 

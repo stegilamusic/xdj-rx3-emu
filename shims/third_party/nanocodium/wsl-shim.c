@@ -73,7 +73,9 @@ void wsl_capture(const char *target, const void *buf, unsigned long frames, unsi
    if (which != 0) return;   /* the master output sets the pace; the cue mix rides along */
    if (rate < 8000) rate = 44100;
    long long t = wsl_now_us();
-   if (cap_due < t - 200000 || cap_due > t + 1000000) cap_due = t;
+   /* xdj-rx3-lab: up to 40 ms late, the next pieces come at once and the delay is made good; the listener covers that much. Beyond, the
+      lost time stays lost: making it good (it was up to 200 ms) meant music and waveforms that run for a moment, and then a jump. */
+   if (cap_due < t - 40000 || cap_due > t + 1000000) cap_due = t;
    cap_due += (long long)(frames * 10000u / (rate / 100u));
    if (cap_due > t) usleep((unsigned)(cap_due - t));
 }

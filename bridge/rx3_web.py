@@ -36,7 +36,7 @@ The chroot's pretended devices (protocols from nanocodium/xdj-rx3-emu and Rx3-fl
                        The jog wheel (0x4305) uses analog = speed and extra = position.
   /dev/tsc2007_2-0048  samples <BBHH: down, 0, raw x, y of the tsc2007 touch controller (X mirrored), every 10 ms while the finger is down,
                        then 10 of release.
-  /dev/fb0             a file 1280x800, 4 bytes per pixel B,G,R,X (RGB32 layer).
+  /dev/fb0             a file 1280x800, 2 bytes per pixel (RGB565).
   /tmp/rx3-frame       counters of the frames (tag, vsyncs, rows drawn) written by shims/rx3-frame.c
   /tmp/rx3-master.raw  the master's audio (and rx3-cue.raw, the headphones'); truncated at 32 MB, then it starts over.
   /proc/udev_usbctnN   fifo: "connect"/"disconnect" of USB port N
@@ -51,6 +51,7 @@ import array
 import base64
 import ctypes
 import errno
+import filecmp
 import hashlib
 import hmac
 import io
@@ -78,7 +79,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from server import LOCAL_HOSTS, make_server          # noqa: E402
 
 W, H = 1280, 800
-FRAME = W * H * 4
+FRAME = W * H * 2           # RGB565
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -357,19 +358,15 @@ class Screen:
 
     @property
     def raw(self):
-        try:                       # at switch-on, as long as it exists (see Boot)
-            with open(self.boot, "rb") as f:
-                data = f.read(W * H * 2)
-            if len(data) == W * H * 2:
+        for path in (self.boot, self.path):        # the first at switch-on, as long as it exists (see Boot)
+            try:
+                with open(path, "rb") as f:
+                    data = f.read(FRAME)
+            except OSError:
+                continue
+            if len(data) == FRAME:
                 return Image.frombytes("RGB", (W, H), data, "raw", "BGR;16").tobytes("raw", "BGRX")
-        except OSError:
-            pass
-        try:
-            with open(self.path, "rb") as f:
-                data = f.read(FRAME)
-        except OSError:
-            return None
-        return data if len(data) == FRAME else None
+        return None
 
     def _run(self):
         last, due = None, now()
@@ -1440,7 +1437,7 @@ class ArmLoader:
         """The copy of qemu inside the chroot, where the kernel looks for it."""
         qemu, dst = shutil.which("qemu-arm-static"), self.chroot + self.QEMU
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if qemu and not (os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(qemu)):
+        if qemu and not (os.path.exists(dst) and filecmp.cmp(qemu, dst, shallow=False)):     # two versions can have the same size
             shutil.copy2(qemu, dst + ".new")
             os.replace(dst + ".new", dst)
         if not os.path.exists(os.path.join(BINFMT_DIR, "register")):

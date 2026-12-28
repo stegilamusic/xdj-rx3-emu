@@ -26,7 +26,7 @@ using Microsoft.Web.WebView2.Core;
 
 [assembly: AssemblyTitle("XDJ-RX3 Emulator")]
 [assembly: AssemblyProduct("XDJ-RX3 Emulator")]
-[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.0.4.0")]
 
 /// A problem to explain to the person using the program, with the buttons that lead out of it.
 class Trouble : Exception {
@@ -106,11 +106,14 @@ class Machine {
     if (r == null) throw new Trouble(T("The engine does not answer"), justRestarted ? T("It has been restarted, but it still does not answer. Restart the computer and try again.") : T("Restarting it is usually enough. It takes a few seconds and does not affect other programs."), "", "engine", "retry", "quit");
     if (r.Item1 == 0 && (id == "" || r.Item2 == id)) return;
     if (id == "") throw new Trouble(T("The installation is not complete"), T("Install the emulator again: a file is missing."), Tar, "quit");
+    if (RestartPending()) throw new Trouble(T("Restart the computer"), T("Windows Subsystem for Linux (WSL), which the emulator runs on, has just been installed. It starts working after a restart."), "", "retry", "quit");
     var list = await Run(Wsl, "-l -q", 20);
     if (list == null || list.Item1 != 0 && !File.Exists(Wsl)) throw NoWsl("");
     if (list.Item1 == 0 && list.Item2.Split('\n').Any(l => l.Trim() == Env.Distro)) await UpdateEngine(id); else await InstallEngine();
   }
 
+  /// The installer has put WSL in (wsl.ps1) and Windows has not been restarted yet: the key is a volatile one, a restart takes it away.
+  static bool RestartPending() { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("SOFTWARE\\XDJ-RX3 Emulator restart")) return k != null; }
   static Trouble NoWsl(string log) { return new Trouble(T("Windows needs one more component"), T("The emulator runs on Windows Subsystem for Linux (WSL), which is part of Windows but is not turned on. Install it, restart the computer and open the emulator again."), log, "wsl", "retry", "quit"); }
 
   async Task InstallEngine() {
@@ -345,6 +348,7 @@ static class Words {
     { "Restarting it is usually enough. It takes a few seconds and does not affect other programs.", "Di solito basta riavviarlo: ci vogliono pochi secondi e gli altri programmi non se ne accorgono." },
     { "The installation is not complete", "L’installazione non è completa" }, { "Install the emulator again: a file is missing.", "Installa di nuovo l’emulatore: manca un file." },
     { "Windows needs one more component", "A Windows manca un componente" }, { "The emulator runs on Windows Subsystem for Linux (WSL), which is part of Windows but is not turned on. Install it, restart the computer and open the emulator again.", "L’emulatore gira sul Sottosistema Windows per Linux (WSL), che fa parte di Windows ma non è attivo. Installalo, riavvia il computer e riapri l’emulatore." },
+    { "Restart the computer", "Riavvia il computer" }, { "Windows Subsystem for Linux (WSL), which the emulator runs on, has just been installed. It starts working after a restart.", "Il Sottosistema Windows per Linux (WSL), su cui gira l’emulatore, è appena stato installato. Comincia a funzionare dopo un riavvio." },
     { "Installing the engine", "Installo il motore" }, { "Only the first time. It takes about a minute.", "Solo la prima volta. Ci vuole circa un minuto." }, { "Virtualization is turned off", "La virtualizzazione è spenta" },
     { "The emulator needs the processor’s virtualization. Turn it on in the computer’s BIOS or UEFI settings (Intel VT-x or AMD-V), then try again.", "L’emulatore ha bisogno della virtualizzazione del processore. Accendila nelle impostazioni BIOS o UEFI del computer (Intel VT-x o AMD-V), poi riprova." },
     { "Windows did not allow it", "Windows non l’ha permesso" }, { "The first time, an antivirus may hold back a program it does not know while it checks it. Wait a minute, then try again.", "La prima volta un antivirus può trattenere un programma che non conosce mentre lo controlla. Aspetta un minuto, poi riprova." },

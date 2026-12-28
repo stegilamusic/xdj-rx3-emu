@@ -1,6 +1,6 @@
 /* rx3-dev.c - the devices the XDJ-RX3 player looks for and a PC does not have. Part of rx3shim.so (LD_PRELOAD).
  *
- *  - Frame buffer: /dev/fb0 is a plain file of 1280x800 pixels, 4 bytes each (B, G, R, unused). The frame buffer requests are
+ *  - Frame buffer: /dev/fb0 is a plain file of 1280x800 pixels, 16 bits each (RGB565), as the firmware wants it. The frame buffer requests are
  *    answered here, with a fixed mode. The vertical sync is the clock in rx3-frame.c.
  *  - Board peripherals (touch controller, GPIO, supply monitor): their requests succeed and read as "all quiet".
  *  - Unmounting a stick that is already gone is not an error: the firmware would keep retrying for a minute.
@@ -17,7 +17,7 @@ extern void *dlsym(void *, const char *);
 extern long syscall(long, ...);
 extern void rx3_vsync(void);
 
-enum { WIDTH = 1280, HEIGHT = 800, DEPTH = 4, SYS_IOCTL = 54, DEEPBIND = 8 };
+enum { WIDTH = 1280, HEIGHT = 800, DEPTH = 2, SYS_IOCTL = 54, DEEPBIND = 8 };
 
 static void screen_layout(struct fb_fix_screeninfo *f)
 {
@@ -35,9 +35,10 @@ static void screen_mode(struct fb_var_screeninfo *v)
    v->xres = v->xres_virtual = WIDTH;
    v->yres = v->yres_virtual = HEIGHT;
    v->bits_per_pixel = 8 * DEPTH;
-   v->red.offset = 16;
-   v->green.offset = 8;
-   v->red.length = v->green.length = v->blue.length = 8;
+   v->red.offset = 11;
+   v->green.offset = 5;
+   v->red.length = v->blue.length = 5;
+   v->green.length = 6;
    v->width = 216;                                 /* mm: the console's 10.1 inch panel */
    v->height = 135;
    v->pixclock = 20000;                            /* ps; any plausible timing will do, nothing is scanned out */

@@ -178,7 +178,7 @@ ubi6:settings /root/settings ubifs rw,relatime 0 0
 ubi10:gui /root/gui ubifs ro,relatime 0 0
 """
 DIRECTFB = "".join(line + "\n" for line in ("system=fbdev", "fbdev=/dev/fb0", "no-vt", "no-vt-switch", "no-cursor", "no-sighandler",
-                                             "no-deinit-check", "mode=1280x800", "depth=32", "pixelformat=ARGB"))
+                                             "no-deinit-check", "mode=1280x800", "depth=16", "pixelformat=RGB16"))
 # rx3-pcm.c opens these two in place of the mixer's sound card
 ASOUND = "".join("pcm.%s {\n type plug\n slave { pcm { type null } format S16_LE rate 44100 channels 2 }\n}\n" % n for n in ("rx3out", "rx3cue"))
 
@@ -205,7 +205,6 @@ def stand_ins(root, version):
     gpu = os.path.join(root, "usr/lib/directfb-1.4-0/gfxdrivers/libdirectfb_gal.so")          # the driver of the i.MX6 graphics chip
     if os.path.exists(gpu):
         os.replace(gpu, os.path.join(root, "usr/lib/disabled/libdirectfb_gal.so"))
-    put("dev/fb0", bytes(1280 * 800 * 4))
     put("dev/gpiodrv", bytes([1]) * 4096)                    # every contact of the board at rest
     put("dev/printkdrv0")
     for name in ("tsc2007_2-0048", "rx3-control", "subucom_spi1.0", "subucom_spi2.0", "subucom_spi_rdy3.0", "subucom_spi_rdy4.0"):
@@ -226,8 +225,15 @@ def stand_ins(root, version):
     put(light + "max_brightness", "255\n")
     put("tmp/smdj.rev", version + "\n")
     put("tmp/smdj2.rev", f"{version} [{version}:{version}]\n")
-    put("etc/directfbrc", DIRECTFB)
     put("etc/asound.conf", ASOUND)
+
+
+def screen(root):
+    """The screen has 16 bits for each pixel, as the firmware wants. Up to version 1.0.3 it had 32: a console made then is changed here."""
+    with open(os.path.join(root, "etc/directfbrc"), "w") as f:
+        f.write(DIRECTFB)
+    with open(os.path.join(root, "dev/fb0"), "wb") as f:
+        f.write(bytes(1280 * 800 * 2))
 
 
 # ---------------------------------------------------------------- the two jobs
@@ -282,6 +288,7 @@ def dress(root, data, lib):
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, script), *args], capture_output=True, text=True)
         print((r.stdout + r.stderr).strip(), flush=True)
         return r.returncode == 0
+    screen(root)
     for name in ("rx3shim.so", "rx3-boot.so"):               # a new file and a rename: qemu may still be reading the old one
         shutil.copyfile(os.path.join(lib, name), os.path.join(root, "lib", name + ".new"))
         os.replace(os.path.join(root, "lib", name + ".new"), os.path.join(root, "lib", name))

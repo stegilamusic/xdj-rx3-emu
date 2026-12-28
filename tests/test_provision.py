@@ -105,8 +105,13 @@ class Update(unittest.TestCase):
         root = os.path.join(self.dir, "stand")
         os.makedirs(os.path.join(root, "etc"))
         provision.stand_ins(root, "1.20")
-        self.assertEqual(os.path.getsize(os.path.join(root, "dev/fb0")), 1280 * 800 * 4)
         self.assertEqual(os.readlink(os.path.join(root, "etc/mtab")), "/proc/mounts")
+        with open(os.path.join(root, "dev/fb0"), "wb") as f:                     # a console made by version 1.0.3
+            f.write(bytes(1280 * 800 * 4))
+        provision.screen(root)
+        self.assertEqual(os.path.getsize(os.path.join(root, "dev/fb0")), 1280 * 800 * 2)
+        with open(os.path.join(root, "etc/directfbrc")) as f:
+            self.assertIn("pixelformat=RGB16\n", f.read())
 
     def test_first_start_page(self):
         data = os.path.join(self.dir, "page")

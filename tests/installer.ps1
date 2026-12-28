@@ -12,7 +12,7 @@ $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\XDJ-RX3 Emulator.lnk
 function Invoke-Quiet([string]$exe) {
   $log = "$env:RUNNER_TEMP\setup.log"; Remove-Item $log -ErrorAction SilentlyContinue
   $p = Start-Process $exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/LOG=$log`"" -PassThru; $null = $p.Handle
-  if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$exe did not finish" }
+  if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "$exe did not finish" }
   if ($p.ExitCode) { throw "$exe ended with $($p.ExitCode)" }
   $wrong = Select-String -Path $log -Pattern "exception|runtime error|could not call" -ErrorAction SilentlyContinue       # its own code can fail without a word
   if ($wrong) { throw "$exe says: $($wrong[0].Line)" }
@@ -27,6 +27,11 @@ Assert-That ((Get-Content "$app\engine.id" -Raw) -like "1.0.0-*") "1.0.0 is inst
 
 Invoke-Quiet "$root\dist\XDJ-RX3-Emulator-$version-windows-x64.exe"
 foreach ($f in Get-ChildItem "$root\build\windows" -File) { Assert-That ((Get-FileHash $f.FullName).Hash -eq (Get-FileHash "$app\$($f.Name)").Hash) "$($f.Name) is the one just built" }
+# setup runs as administrator here, so it puts WSL in by itself, without a question; whether it runs is for a computer that can be restarted
+Assert-That (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss\MSI") "WSL is installed"
+Assert-That ((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State -in "Enabled", "EnablePending") "the virtual machine platform is on"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$root\windows\wsl.ps1" -Check
+Assert-That (($LASTEXITCODE -band 9) -eq 0) "wsl.ps1 finds nothing missing ($LASTEXITCODE)"
 $entry = Get-Entry
 Assert-That ($entry.Count -eq 1 -and $entry[0].DisplayVersion -eq $version) "Windows lists it once, as $version"
 Assert-That (Test-Path $link) "it is in the Start menu"

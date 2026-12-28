@@ -13,7 +13,8 @@
  *     the n pixels are covered. RGBA pixels (A = 255), the format of ImageData.
  * The browser answers with a message for each frame shown: at most WINDOW are on their way, so if the page falls
  * behind, frames are skipped instead of piling up delay.
- * At switch-on, as long as /tmp/rx3-boot.565 (16 bits) exists, that is shown: the kernel's logo with the bar that
+ * The screen has 16 bits for each pixel (RGB565), like the console's: they become 32 here, only in the rows that changed.
+ * At switch-on, as long as /tmp/rx3-boot.565 exists, that is shown: the kernel's logo with the bar that
  * the original program draws over it (see engine/boot-screen.py). The player starts behind it.
  *
  * AUDIO. wsl-shim.c adds the samples to /tmp/rx3-master.raw (or rx3-cue.raw) 64 at a time; here the file is looked at every
@@ -36,7 +37,8 @@
 
 #define W 1280
 #define H 800
-#define FRAME (W * H * 4)
+#define FRAME (W * H * 2)                              /* the firmware's screen, RGB565 */
+#define PAGE (W * H * 4)                               /* the browser's, RGBA */
 #define WINDOW 3
 
 struct frame_info { uint32_t magic, vsync, rows, pad[13]; };      /* written by shims/rx3-frame.c */
@@ -109,7 +111,6 @@ static uint32_t *encode(uint32_t *o, const uint32_t *a, const uint32_t *ref, int
 
 static int differ(const uint32_t *a, const uint32_t *b, int n) { int c = 0; for (int i = 0; i < n; i++) c += a[i] != b[i]; return c; }
 
-#define BOOT (W * H * 2)
 static uint32_t rgba565(uint16_t p)        /* from 16 bits to the page's format */
 {
    uint32_t r = p >> 11, g = p >> 5 & 63, b = p & 31;
@@ -120,13 +121,13 @@ int rt_screen(int s, const char *fbpath, const char *infopath, const char *bootp
 {
    int fd = open(fbpath, O_RDONLY | O_CLOEXEC);
    if (fd < 0) return -1;
-   const uint32_t *fb = mmap(0, FRAME, PROT_READ, MAP_SHARED, fd, 0); close(fd);
+   const uint16_t *fb = mmap(0, FRAME, PROT_READ, MAP_SHARED, fd, 0); close(fd);
    if (fb == MAP_FAILED) return -1;
    prctl(PR_SET_TIMERSLACK, 1000);
    const struct frame_info *fi = 0; double look = -1e9; ino_t ino = 0;
-   const uint8_t *boot = 0; double peek = -1e9; ino_t bino = 0;
-   uint32_t *raw = calloc(1, FRAME), *rgb = calloc(1, FRAME), *line = malloc(W * 4);
-   uint8_t *buf = malloc(64 + FRAME * 2 + H * 16);
+   const uint16_t *boot = 0; double peek = -1e9; ino_t bino = 0;
+   uint16_t *raw = calloc(1, FRAME); uint32_t *rgb = calloc(1, PAGE), *line = malloc(W * 4);
+   uint8_t *buf = malloc(64 + PAGE * 2 + H * 16);
    struct reader rd = { .have = 0 };
    uint32_t lost = 0, vs = 0, lastvs = 0, rows = 0; int first = 1, turned = 0, flying = 0, rc = 0, done = 1; double sent = now_ms(), tvs = 0, seen = 0;
    if (!raw || !rgb || !line || !buf) { rc = -1; goto out; }
@@ -148,11 +149,11 @@ int rt_screen(int s, const char *fbpath, const char *infopath, const char *bootp
       }
       if (t - peek > 15) {                            /* switch-on: the original screen appears and disappears with its file */
          struct stat st; peek = t;
-         int there = !stat(bootpath, &st) && st.st_size >= BOOT;
-         if (boot && (!there || st.st_ino != bino)) { munmap((void *)boot, BOOT); boot = 0; turned = 1; }
+         int there = !stat(bootpath, &st) && st.st_size >= FRAME;
+         if (boot && (!there || st.st_ino != bino)) { munmap((void *)boot, FRAME); boot = 0; turned = 1; }
          if (there && !boot) {
             int f = open(bootpath, O_RDONLY | O_CLOEXEC);
-            if (f >= 0) { boot = mmap(0, BOOT, PROT_READ, MAP_SHARED, f, 0); close(f); if (boot == MAP_FAILED) boot = 0; else { bino = st.st_ino; turned = 1; } }
+            if (f >= 0) { boot = mmap(0, FRAME, PROT_READ, MAP_SHARED, f, 0); close(f); if (boot == MAP_FAILED) boot = 0; else { bino = st.st_ino; turned = 1; } }
          }
       }
       if (boot || turned) { if (!turned) nap_us(8000); lastvs = 0; }
@@ -171,13 +172,10 @@ int rt_screen(int s, const char *fbpath, const char *infopath, const char *bootp
       seen = t;
       uint32_t *o = (uint32_t *)(buf + 16), *head = o; o += 2; uint32_t n = 0;
       for (int y = 0; y < H; y++) {
-         const void *src = boot ? (const void *)(boot + y * W * 2) : (const void *)(fb + y * W);
-         uint32_t *old = raw + y * W, *dst = rgb + y * W; size_t len = boot ? W * 2 : W * 4;
-         if (!first && !turned && !memcmp(src, old, len)) continue;
-         memcpy(old, src, len);
-         if (boot) for (int x = 0; x < W; x++) line[x] = rgba565(((const uint16_t *)src)[x]);
-         else
-         for (int x = 0; x < W; x++) { uint32_t p = old[x]; line[x] = 0xff000000u | (p & 0xff00) | (p >> 16 & 0xff) | (p & 0xff) << 16; }
+         const uint16_t *src = (boot ? boot : fb) + y * W; uint16_t *old = raw + y * W; uint32_t *dst = rgb + y * W;
+         if (!first && !turned && !memcmp(src, old, W * 2)) continue;
+         memcpy(old, src, W * 2);
+         for (int x = 0; x < W; x++) line[x] = rgba565(old[x]);
          int x0 = 0, x1 = W;
          if (!first) { while (x0 < W && line[x0] == dst[x0]) x0++; if (x0 == W) continue; while (line[x1 - 1] == dst[x1 - 1]) x1--; }
          int w = x1 - x0, up = y && differ(line + x0, dst - W + x0, w) < differ(line + x0, dst + x0, w);
@@ -195,7 +193,7 @@ int rt_screen(int s, const char *fbpath, const char *infopath, const char *bootp
    }
 out:
    if (fi) munmap((void *)fi, sizeof *fi);
-   if (boot) munmap((void *)boot, BOOT);
+   if (boot) munmap((void *)boot, FRAME);
    munmap((void *)fb, FRAME); free(raw); free(rgb); free(line); free(buf);
    return rc;
 }

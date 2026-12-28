@@ -16,6 +16,12 @@
 `engine/Dockerfile` builds it for x86-64 and ARM64: Ubuntu's minimal system, Python, `qemu-arm-static`, and our files in `/opt/rx3`. `engine/run.sh` starts it and
 says which variables it takes. Only `/data` is written to, so an update replaces everything else.
 
+**QEMU** runs the firmware's ARM code. Its translation of whole numbers is good, but every NEON operation on floats, that is all of the sound, is a call to a function that
+does one number at a time: three quarters of the audio thread's time went there, and with other programs busy the music slowed down. On x86-64 `engine/build-qemu.sh`
+puts a few faster functions, `engine/qemu-fast.c`, inside Ubuntu's binary (`engine/patch-qemu.py`, one version only, checked by SHA-256). What they are not sure of
+they leave to QEMU's own, so the result is the same to the last bit: `engine/qemu-check.c` compares the two at every build. The audio thread takes a quarter of a core
+instead of nearly half. The ARM64 engine has Ubuntu's QEMU as it is.
+
 | System | How the engine runs | How the page reaches it |
 |---|---|---|
 | Windows | a WSL distribution of its own, `xdj-rx3-emulator` | WSL's own relay from localhost |
@@ -32,7 +38,8 @@ dozen instructions of the player and says why for each; it refuses any file that
 
 The sources are in `shims/`, built for ARM soft-float without a C library, because the firmware's glibc is from 2011.
 
-- **Screen**: `/dev/fb0` is a file. `rx3-blit.c` replaces DirectFB's slow copies, `rx3-frame.c` gives the graphics thread a steady 60 Hz and counts what is drawn, so
+- **Screen**: `/dev/fb0` is a file with 16 bits for each pixel, as the firmware draws them: they become 32 at the end, only where something changed.
+  `rx3-blit.c` replaces DirectFB's slow copy with a transparent colour, `rx3-frame.c` gives the graphics thread a steady 60 Hz and counts what is drawn, so
   that `rx3rt.c` sends each frame whole, at once, and only the rows that changed.
 - **Sound**: there is no sound card; what the player writes goes to a file, at the pace of a real clock, and from there to Windows' sound card (`windows/rx3-sound.cpp`)
   or to the page (`bridge/audio-worklet.js`). Both keep a reserve of a few milliseconds and adjust their speed by less than 0.4%.

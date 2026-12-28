@@ -9,7 +9,6 @@ producing anything. The original rbp is not touched. The sites up to 0x3c6654 ar
   0x42318   v2_get_cycles               -> b rx3_clock
   0x42330   sched_clock                 -> rx3_clock * 333 (ns, 64 bits)
   0x443454  DirectFB option "quiet"     -> "debug" (verbose DirectFB log)
-  0x1a3ab8  layer DSPF_RGB16 (0x00200801) -> DSPF_RGB32 (0x00400c03)
   0x28ac8   common::GpioManager::run()  -> bx lr (no GPIO interrupts)
   0x3c6654  bl SystemStats::board_is_rev -> mov r0,#1 (an audio profile that exists)
   0x1a6844, 0x1a6918  DS_HW_UpdateScreen: the pause between frames goes from 16.0 to 12.3 ms. It counts from when the previous frame is
@@ -80,8 +79,6 @@ words(0x42318, branch(0x42318, 0x4234c))                     # b rx3_clock
 words(0x42330, 0xe92d4010, branch(0x42334, 0x4234c, True),   # push {r4,lr}; bl rx3_clock
       0xe300314d, 0xe0810390, 0xe8bd8010)                    # movw r3,#333; umull r0,r1,r0,r3; pop {r4,pc}
 put(0x443454, b"debug\0")
-words(0x1a3ab8, 0xe3003c03)                                  # movw r3, #0x0c03
-words(0x1a3ac0, 0xe3403040)                                  # movt r3, #0x0040 -> DSPF_RGB32
 words(0x28ac8, 0xe12fff1e)                                   # bx lr
 words(0x3c6654, 0xe3a00001)                                  # mov r0, #1
 words(0x1a6844, 0xe3530a03)                                  # cmp r3, #12288

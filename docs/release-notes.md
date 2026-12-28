@@ -1,3 +1,11 @@
+- **A steady 60 frames per second, with both decks playing.** The screen went through three conversions for every frame, and the processor could not always keep up: the picture slowed down and the sound with it. Now it is drawn once, as the console does.
+- **The sound no longer speeds up after a hitch.** When the computer was busy for a moment, the music ran to make up for it, then jumped. Now the pace stays the same.
+- **The sound holds even when the computer is busy.** The part that takes most of its time, the ARM interpreter, does the same calculations in about half the time (Windows, Linux x64 and Intel Macs).
+- **The window takes about half the processor.** Rings, meters and lamps are left to the graphics card.
+- **Windows: the installer puts in Windows Subsystem for Linux if it is missing.** Before, the emulator stopped at the first start and asked you to install it. Windows asks for permission, then the computer has to be restarted, and the emulator opens by itself. This makes the download larger.
+
+New in 1.0.3:
+
 - **Windows: the window no longer freezes at the start while an antivirus looks at the program.** The console was ready, but its page could come up to half a minute later. Now it opens at once, and the direct sound joins in as soon as the antivirus lets it through. Nothing else changes.
 
 New in 1.0.2:

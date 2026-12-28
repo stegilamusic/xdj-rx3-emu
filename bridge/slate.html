@@ -34,7 +34,7 @@
   .port .stick { transform-box: fill-box; transform-origin: center; transition: transform .16s ease-out, opacity .12s; } .port:not(.in) .stick { opacity: 0; transform: translateY(-9px) scale(1.35); pointer-events: none; }
 
   /* parts that move by themselves: each is a layer of its own, so that turning them does not redraw the rest */
-  .spin { position: absolute; pointer-events: none; }
+  .over { position: absolute; pointer-events: none; } .over svg { display: block; width: 100%; height: 100%; }
   .live .spin { will-change: transform; }
   .dark .jd > :not(:first-child), .dark .jm { visibility: hidden; }
   #lcd { position: absolute; z-index: 2; background: #000; cursor: crosshair; touch-action: none; }
@@ -85,8 +85,7 @@
   .tx:hover { color: #fff; } .tx[aria-pressed=true] { background: #4a4a4a; color: #fff; }
   .knob { display: flex; margin: 0 10px 0 6px; } #vol { width: 26px; height: 26px; cursor: ns-resize; touch-action: none; } #vol path { fill: none; stroke-width: 2.8; } #vol .a { stroke: var(--blue); } #vol .b { stroke: #444; } #vol .c { stroke: #fff; stroke-width: 2.4; }
   /* the master's level: blue up to 0 dB, then amber, red where it distorts */
-  .lev { width: 104px; margin-right: 14px; display: grid; gap: 3px; } .lev i { height: 4px; background: #333; } .lev i::before { content: ""; display: block; height: 4px; background: linear-gradient(90deg, var(--blue) 76%, var(--amber) 76% 95%, var(--red) 95%);
-    clip-path: inset(0 calc(100% - var(--l, 0) * 100%) 0 0); transition: clip-path .09s linear; }
+  .lev { width: 104px; margin-right: 14px; display: grid; gap: 3px; } .lev i { height: 4px; background: linear-gradient(90deg, transparent calc(var(--l, 0) * 100%), #333 0), linear-gradient(90deg, var(--blue) 76%, var(--amber) 76% 95%, var(--red) 95%); }
   .path { min-width: 82px; height: 24px; box-sizing: border-box; padding: 0 11px; border: 1px solid #565656; border-radius: 3px; background: none; color: #fff; font: 12.5px var(--ui); cursor: pointer; } .path:hover { background: #333; }
   .path.off { color: var(--soft); }
   #rec { display: none; align-items: center; margin-right: 14px; color: #fff; font-size: 12.5px; font-weight: 700; } #rec.on { display: flex; } #rec::before { content: ""; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--red); }
@@ -692,11 +691,15 @@ function pad(x, y, n, ch) {
 // ---------------------------------------------------------------- il jog
 // A turning ring with the dimples for the fingers, the platter, the display in the middle. Platter = touch (scratch in VINYL), ring = pitch bend.
 const jogs = {}; let jogAdjust = [0, .5, .5];
-function spinLayer(cx, cy, r, cls = "") {   // an HTML layer of its own that turns on itself
-  const e = S("svg", { class: "spin " + cls, viewBox: `${-r} ${-r} ${2 * r} ${2 * r}` });
-  Object.assign(e.style, { left: px(cx - r) + "px", top: py(cy - r) + "px", width: 2 * r * U + "px", height: 2 * r * U + "px" });
-  $("#backdrop").before(e); return e;
+// An HTML layer of its own over the drawing. The console is almost 3000 elements, and changing the opacity or the position of one makes the
+// browser put all of them together again (2.5 ms): what changes many times a second stays in here.
+function layer(x, y, w, h, viewBox, cls = "") {
+  const d = document.createElement("div"); d.className = "over " + cls;
+  Object.assign(d.style, { left: px(x) + "px", top: py(y) + "px", width: w * U + "px", height: h * U + "px" });
+  $("#backdrop").before(d); return S("svg", { viewBox }, d);
 }
+// one that turns on itself: [the drawing, what turns it]
+function spinLayer(cx, cy, r, cls = "") { const e = layer(cx - r, cy - r, 2 * r, 2 * r, `${-r} ${-r} ${2 * r} ${2 * r}`, "spin " + cls); return [e, e.parentNode]; }
 function jog(cx, cy, ch) {
   const R = 185, RP = 146, g = S("g", {}, svg);
   for (const s of [-1, 1]) {   // − REV a sinistra, + FWD a destra
@@ -714,7 +717,7 @@ function jog(cx, cy, ch) {
   ring(g, cx, cy, RP, 1.4, "#5c5c64");
   const touchRing = halo(g, q => S("circle", { cx, cy, r: RP - 1.5 }, q), 1.6); touchRing.setAttribute("stroke", "#3fb6ff"); touchRing.style.opacity = 0;
   // the ring that turns
-  const spin = spinLayer(cx, cy, R - 4), rm = (RP + R - 4) / 2;
+  const [spin, platter] = spinLayer(cx, cy, R - 4), rm = (RP + R - 4) / 2;
   P(spin, `M0,${-(R - 5)} A${R - 5},${R - 5} 0 1 1 -.01,${-(R - 5)} Z M0,${-RP - 1} A${RP + 1},${RP + 1} 0 1 0 .01,${-RP - 1} Z`, { fill: "#1c1c20", stroke: "#47474e", "stroke-width": .8, "fill-rule": "evenodd" });
   for (let i = 0; i < 20; i++) {
     const a = i * 18, [ox, oy] = polar(0, 0, rm, a), t = `rotate(${a} ${ox} ${oy})`;
@@ -731,7 +734,7 @@ function jog(cx, cy, ch) {
   // cover art of the loaded track, still, inside the white ring: it is the one the firmware sends to the jog's display
   const RA = 32.5; disc(S("clipPath", { id: "ja" + ch }, defs), cx, cy, RA, "#fff");
   const cover = S("image", { x: cx - RA, y: cy - RA, width: 2 * RA, height: 2 * RA, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#ja${ch})` }, d); cover.style.display = "none"; let coverMark = "";
-  const mark = spinLayer(cx, cy, 45, "jm"), circ = 2 * Math.PI * 38.5;
+  const [mark, reel] = spinLayer(cx, cy, 45, "jm"), circ = 2 * Math.PI * 38.5;
   S("circle", { cx: 0, cy: 0, r: 38.5, fill: "none", stroke: "#f2f2f2", "stroke-width": 9, "stroke-dasharray": `${circ * .965} ${circ * .035}`, transform: "rotate(-83.7)" }, mark);
   const rt = 60.5, rb = 66;
   S("path", { id: "jt" + ch, d: `M${cx - rt},${cy} A${rt},${rt} 0 0 1 ${cx + rt},${cy}` }, defs); S("path", { id: "jb" + ch, d: `M${cx - rb},${cy} A${rb},${rb} 0 0 0 ${cx + rb},${cy}` }, defs);
@@ -747,29 +750,33 @@ function jog(cx, cy, ch) {
   // The firmware wants the platter's speed (see Jog in rx3_web.py): 200 degrees a second = 1.0, that is one turn in 1.8 s
   // like a record at 33 1/3 rpm; clockwise = forwards. It is measured over the last 24 ms of movement and sent at each movement;
   // when the hand stops, a single 0 (platter held still = track still, if touched).
-  const WIN = 24, moves = []; let sentZero = true, angle = 0, disp = 0, last = null, top = false, coast = 0, t0 = 0;
+  const WIN = 24, moves = []; let sentZero = true, angle = 0, last = null, top = false, coast = 0, t0 = 0;
   const sendSpeed = speed => { post("/api/jog", { ch, speed }, "j" + ch); sentZero = speed === 0; };
   const speedNow = () => { const now = performance.now(); while (moves.length && now - moves[0][0] > WIN) t0 = moves.shift()[0];
     if (!moves.length) return 0;
     return clamp(moves.reduce((s, m) => s + m[1], 0) / Math.max(8, now - Math.max(t0, now - WIN - 8)) * 5, -20, 20); };
   const tell = () => { const v = speedNow(); if (Math.abs(v) > .002) sendSpeed(+v.toFixed(3)); else if (!sentZero) sendSpeed(0); };
   setInterval(tell, 12);
-  const show = () => { spin.style.transform = `rotate(${angle}deg)`; mark.style.transform = `rotate(${angle + disp}deg)`; };
+  const show = () => { platter.style.transform = `rotate(${angle}deg)`; mark.style.transform = `rotate(${angle}deg)`; };
   const turn = deg => { const now = performance.now(); if (!moves.length) t0 = now - 8; angle += deg; moves.push([now, deg]); show(); tell(); };
-  // step: every frame. While playing the white ring turns at 33 1/3 rpm (the other way in REV); let go while running, the jog
-  // slows down by itself: a long way with JOG ADJUST at LIGHT, almost at once at HEAVY.
-  jogs[ch] = { playing: false, dir: 1, art(mark) {     // changed only when the picture is ready, so that it does not blink
+  // While playing the white ring turns at 33 1/3 rpm (the other way in REV). The graphics card does it by itself, as long as it is a "transform"
+  // of an HTML element: "rotate", or the same on an <svg>, goes back to the page at every frame. It starts far from zero, for REV.
+  const roll = reel.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 1800, iterations: Infinity });
+  roll.pause(); roll.currentTime = 1800 * 1e4;
+  const turning = () => { const on = jogs[ch].playing && last === null; if (on !== (roll.playState === "running")) on ? roll.play() : roll.pause(); };
+  // let go while running, the jog slows down by itself: a long way with JOG ADJUST at LIGHT, almost at once at HEAVY
+  const glide = then => requestAnimationFrame(now => { if (!coast) return; const dt = clamp(now - then, 0, 100);
+    turn(coast * dt * .2); coast *= Math.exp(-dt / (40 + 460 * (1 - jogAdjust[ch]) ** 2)); if (Math.abs(coast) < .03) coast = 0; else glide(now); });
+  jogs[ch] = { playing: false, play(on, dir) { this.playing = on; if (roll.playbackRate !== dir) roll.updatePlaybackRate(dir); turning(); }, art(mark) {     // changed only when the picture is ready, so that it does not blink
     if (mark === coverMark) return; coverMark = mark; if (!mark) { cover.style.display = "none"; return; }
     const im = new Image(), src = `/api/art?deck=${ch}&v=${mark}`; im.src = src;
-    im.decode().then(() => { if (mark === coverMark) { cover.setAttribute("href", src); cover.style.display = ""; } }, () => { if (mark === coverMark) cover.style.display = "none"; }); }, step(dt) {
-    if (coast) { turn(coast * dt * .2); coast *= Math.exp(-dt / (40 + 460 * (1 - jogAdjust[ch]) ** 2)); if (Math.abs(coast) < .03) coast = 0; }
-    if (this.playing && last === null) { disp = (disp + this.dir * dt * .2) % 360; show(); } } };
+    im.decode().then(() => { if (mark === coverMark) { cover.setAttribute("href", src); cover.style.display = ""; } }, () => { if (mark === coverMark) cover.style.display = "none"; }); } };
   const ang = e => { const q = sp(e); return { a: Math.atan2(q.y - cy, q.x - cx) * 180 / Math.PI, d: Math.hypot(q.x - cx, q.y - cy) }; };
   draggable(g, {
-    start: e => { const q = ang(e); if (q.d > R + 4) return false; last = q.a; top = q.d < RP; coast = 0; moves.length = 0;
+    start: e => { const q = ang(e); if (q.d > R + 4) return false; last = q.a; top = q.d < RP; coast = 0; moves.length = 0; turning();
       if (top) { press([[0x4306, ch]], 0); touchRing.style.opacity = 1; } },
     move: e => { const q = ang(e); let dd = q.a - last; if (dd > 180) dd -= 360; if (dd < -180) dd += 360; last = q.a; turn(dd); },
-    end: () => { const v = speedNow(); last = null; moves.length = 0; coast = Math.abs(v) > .25 ? v : 0;
+    end: () => { const v = speedNow(); last = null; moves.length = 0; turning(); if (coast = Math.abs(v) > .25 ? v : 0) glide(performance.now());
       if (!coast && !sentZero) sendSpeed(0);
       if (top) { press([[0x4306, ch]], 2); touchRing.style.opacity = 0; } top = false; } });
   onWheel(g, d => turn(d * -12));
@@ -1004,10 +1011,11 @@ const VU = {}, THR = [-24, -15, -9, -6, -3, 0, 3, 6, 9, 12, 15];
   T(svg, cm + 21, 561, "0dB", 5.8, "start");
   T(svg, 866, 620, "CH1", 6.6); T(svg, cm, 620, "MASTER", 6.6); T(svg, 926, 620, "CH2", 6.6);
   T(svg, cm, 634, "CLIP", 6, "middle", { fill: "#4a171b", "font-weight": 700 }); lamp(53, 1, T(svg, cm, 634, "CLIP", 6, "middle", { "font-weight": 700 }), "#ff3434");
+  const vu = layer(862, 640, 68, 166, "862 640 68 166");
   for (const [name, x, w] of [["ch1", 866, 4], ["L", 892.6, 4], ["R", 899.4, 4], ["ch2", 926, 4]]) {
     VU[name] = { segs: [], level: 0, peak: 0, tl: 0, tp: 0, shown: -1, to: 0 };
     for (let i = 0; i < 11; i++) { const y = 799.5 - i * 15.25, col = i > 8 ? "#ff3a34" : i > 4 ? "#ffb02a" : "#46e02c";
-      box(svg, x, y, w, 10.6, .8, { fill: col, opacity: .13 }); const s = box(svg, x, y, w, 10.6, .8, { fill: col }); s.style.opacity = 0; VU[name].segs.push(s); }
+      box(svg, x, y, w, 10.6, .8, { fill: col, opacity: .13 }); const s = box(vu, x, y, w, 10.6, .8, { fill: col }); s.style.visibility = "hidden"; VU[name].segs.push(s); }
   }
   ["–24", "–15", "–9", "–6", "–3", "0", "3", "6", "9", "12", "15"].forEach((t, i) => { for (const x of [879.5, 912.5]) T(svg, x, 799.5 - i * 15.25, t, 6.2); });
   for (const x of [879.5, 912.5]) T(svg, x, 815.5, "dB", 6);
@@ -1087,7 +1095,7 @@ function meterStep(m, now) {
   if (m.to >= m.level) { m.level = m.to; m.tl = now; } else if (now - m.tl >= 40) { m.level--; m.tl = now; }
   if (m.level >= m.peak || now - m.tp >= 2000) { m.peak = m.level; m.tp = now; }
   const bits = (1 << m.level) - 1 | (m.peak ? 1 << m.peak - 1 : 0);
-  if (bits !== m.shown) { m.segs.forEach((s, i) => { if ((bits ^ m.shown) >> i & 1) s.style.opacity = bits >> i & 1; }); m.shown = bits; }
+  if (bits !== m.shown) { m.segs.forEach((s, i) => { if ((bits ^ m.shown) >> i & 1) s.style.visibility = bits >> i & 1 ? "visible" : "hidden"; }); m.shown = bits; }
 }
 for (const m of Object.values(VU)) m.shown = 0;
 
@@ -1103,7 +1111,7 @@ if (debugLamps) $("#lampdbg").style.display = "block";
 link.on.leds = d => {
   for (const n of [1, 2]) { const v = d.leds[`49.${n}`]?.[0] || 0; if (v !== usbLed[n]) { usbLed[n] = v; usbStops[n].check(); } }
   showView(d.leds); stats.leds++; applyLamps(d.leds);
-  for (const ch of [1, 2]) { const p = d.leds[`1.${ch}`], r = d.leds[`10.${ch}`]; jogs[ch].playing = !!p && p[0] === 1; jogs[ch].dir = r && r[0] ? -1 : 1; }   // PLAY fisso = suona
+  for (const ch of [1, 2]) { const p = d.leds[`1.${ch}`], r = d.leds[`10.${ch}`]; jogs[ch].play(!!p && p[0] === 1, r && r[0] ? -1 : 1); }   // PLAY fisso = suona
   const lv = d.levels || [], ms = d.master || []; [...$("#lev").children].forEach((e, i) => e.style.setProperty("--l", ms[i] == null ? 0 : clamp((ms[i] + 48) / 63, 0, 1).toFixed(3)));
   $("#rec").classList.toggle("on", !!d.leds["56.1"]?.[0]); setLevel("ch1", lv[0]); setLevel("ch2", lv[1]); setLevel("L", ms[0]); setLevel("R", ms[1]);
   if (debugLamps) $("#lampdbg").innerHTML = Object.entries(d.leds).map(([k, v]) =>
@@ -1113,13 +1121,8 @@ link.on.leds = d => {
 async function restorePanel() {
   try { const r = await fetch("/api/panel"); if (r.ok) for (const [k, v] of Object.entries(await r.json())) if (onPanel[k]) onPanel[k](v); } catch {}
 }
-let lastFrame = performance.now();
-(function tick(now) {
-  const dt = clamp(now - lastFrame, 0, 100); lastFrame = now;
-  for (const j of Object.values(jogs)) j.step(dt);
-  for (const m of Object.values(VU)) meterStep(m, now);
-  blink(now); requestAnimationFrame(tick);
-})(lastFrame);
+// Nothing in this page runs at every frame of the monitor (some have 144 or 240 a second): meters and lamps go by steps, the rings turn by themselves.
+setInterval(() => { const now = performance.now(); for (const m of Object.values(VU)) meterStep(m, now); blink(now); }, 20);
 
 // ================================================================ audio
 // Two ways. If the Windows program is there (windows/rx3-sound.cpp, started by the app) it plays, with a few ms of delay,

@@ -5,10 +5,10 @@
   windows\build.ps1 ... -Installer                            and dist\XDJ-RX3-Emulator-<version>-windows-x64.exe
 
   Needs Visual Studio 2022 or its Build Tools (C#), MinGW-w64 g++ (the sound helper), Python with Pillow (icons) and, for the
-  installer, Inno Setup 6. The two WebView2 libraries come from NuGet.
+  installer, Inno Setup 6. The two WebView2 libraries come from NuGet, the WSL package from Microsoft's GitHub.
 #>
 param([string]$Engine = "", [string]$Id = "", [switch]$Installer)
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"      # its bar makes a download many times slower
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "build\windows"
 $version = (Get-Content "$root\VERSION" -Raw).Trim()
@@ -53,6 +53,10 @@ if ($Engine) { Copy-Item $Engine "$out\engine.tar.gz" -Force; [IO.File]::WriteAl
 
 if ($Installer) {
   if (-not (Test-Path "$out\engine.tar.gz")) { throw "The installer needs the engine (-Engine, -Id)." }
+  # Windows Subsystem for Linux, pinned, for the computers without it
+  $wsl = "$root\build\wsl.msi"; $hash = "2313EFC5873E3F8552F42E77F950FABD913C0289078FA89D2100F3421A525EAA"
+  if (-not (Test-Path $wsl) -or (Get-FileHash $wsl).Hash -ne $hash) { Invoke-WebRequest "https://github.com/microsoft/WSL/releases/download/3.0.5/wsl.3.0.5.0.x64.msi" -OutFile $wsl -UseBasicParsing }
+  if ((Get-FileHash $wsl).Hash -ne $hash) { throw "The WSL package is not the expected one." }
   $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
   if (-not $iscc) { throw "Inno Setup 6 was not found." }
   & $iscc /Qp "/DVersion=$version" "$PSScriptRoot\installer.iss"; Assert-Ok "Inno Setup"
