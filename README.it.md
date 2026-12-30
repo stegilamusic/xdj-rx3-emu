@@ -1,3 +1,9 @@
+<p align="center"><img src="bridge/icon.svg" width="112" alt=""></p>
+
+<h1 align="center">XDJ-RX3 Emulator</h1>
+
+<p align="center">Il firmware originale della Pioneer DJ XDJ-RX3, sul tuo computer.</p>
+
 <p align="center"><img src="docs/cover-deck.webp" width="100%" alt="xdjrx3-emu, un progetto di emulazione della XDJ RX3: un deck della console smontato, con schermo, jog, pannello ed elettronica uno sopra l'altro"></p>
 
 <p align="center">
