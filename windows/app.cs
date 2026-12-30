@@ -255,7 +255,7 @@ class Shell : Form {
     Page(); lastStep = json.Serialize(new { trouble = t.Title, text = t.Message, log = t.Log, buttons = t.Buttons.Select(id => new { id, label = T(Labels[id]) }) }); try { web.PostWebMessageAsJson(lastStep); } catch { }
     try { File.AppendAllText(Env.Log, "\r\n[" + DateTime.Now.ToString("s") + "] " + t.Title + " " + t.Message + "\r\n" + t.Log + "\r\n"); } catch { }
   }
-  void Page() { if (!console && web.Source.StartsWith("about:")) return; console = false; web.NavigateToString(Resource("start.html").Replace("<!--icon-->", Resource("icon.svg"))); }
+  void Page() { if (!console && web.Source.StartsWith("about:")) return; console = false; web.NavigateToString(Resource("start.html")); }
   static string Resource(string name) { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) return s == null ? "" : new StreamReader(s, Encoding.UTF8).ReadToEnd(); }
 
   protected override async void OnShown(EventArgs e) {

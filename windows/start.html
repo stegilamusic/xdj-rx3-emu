@@ -8,8 +8,7 @@
   * { box-sizing: border-box; margin: 0; }
   body { height: 100vh; background: #000; color: var(--text); font: 15px/1.5 Arial, Helvetica, sans-serif; display: grid; place-items: center; user-select: none; cursor: default; overflow: hidden; }
   main { width: min(600px, 86vw); display: grid; justify-items: center; text-align: center; }
-  #icon svg { display: block; width: 112px; height: 112px; }
-  #bar { width: 320px; height: 3px; margin: 44px 0 22px; background: #262626; overflow: hidden; }
+  #bar { width: 320px; height: 3px; margin: 0 0 22px; background: #262626; overflow: hidden; }
   #bar i { display: block; height: 100%; width: 100%; background: var(--blue); transform: scaleX(0); transform-origin: left; transition: transform .4s linear; }
   h1 { font-size: 17px; font-weight: 400; }
   p { color: var(--soft); min-height: 1.5em; margin-top: 4px; text-wrap: balance; }
@@ -19,11 +18,10 @@
   button:hover { background: #343434; } button:active { background: #202020; }
   button.main { background: var(--blue); border-color: var(--blue); } button.main:hover { background: #2b84f3; } button.main:active { background: #0f5fc4; }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-  body.trouble #bar { display: none; } body.trouble #icon svg { width: 84px; height: 84px; } body.trouble #buttons { display: flex; } body.trouble h1 { font-size: 21px; font-weight: 700; margin-top: 26px; } body.trouble p { margin-top: 10px; }
+  body.trouble #bar { display: none; } body.trouble #buttons { display: flex; } body.trouble h1 { font-size: 21px; font-weight: 700; } body.trouble p { margin-top: 10px; }
   @media (prefers-reduced-motion: reduce) { #bar i { transition: none; } }
 </style>
 <main>
-  <div id="icon" aria-hidden="true"><!--icon--></div>
   <div id="bar" role="progressbar" aria-label="XDJ-RX3 Emulator" aria-valuemin="0" aria-valuemax="100"><i></i></div>
   <h1 role="status"></h1>
   <p></p>

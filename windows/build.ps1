@@ -36,7 +36,7 @@ if (-not $csc) { throw "Visual Studio's C# compiler (csc.exe) was not found." }
 $source = (Get-Content "$PSScriptRoot\app.cs" -Raw -Encoding UTF8) -replace 'AssemblyVersion\("[^"]*"\)', "AssemblyVersion(`"$version.0`")"
 [IO.File]::WriteAllText("$root\build\app.cs", $source, (New-Object Text.UTF8Encoding $true))
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /deterministic+ /utf8output /codepage:65001 /langversion:latest "/out:$out\XDJ-RX3 Emulator.exe" "/win32manifest:$PSScriptRoot\app.manifest" `
-  "/win32icon:$root\build\icons\app.ico" "/resource:$root\build\icons\app.ico,app.ico" "/resource:$PSScriptRoot\start.html,start.html" "/resource:$root\bridge\icon.svg,icon.svg" `
+  "/win32icon:$root\build\icons\app.ico" "/resource:$root\build\icons\app.ico,app.ico" "/resource:$PSScriptRoot\start.html,start.html" `
   "/reference:$out\Microsoft.Web.WebView2.Core.dll" /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "$root\build\app.cs"
 Assert-Ok "csc"
 
