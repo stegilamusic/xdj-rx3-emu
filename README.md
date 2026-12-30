@@ -1,3 +1,9 @@
+<p align="center"><img src="bridge/icon.svg" width="112" alt=""></p>
+
+<h1 align="center">XDJ-RX3 Emulator</h1>
+
+<p align="center">The original firmware of the Pioneer DJ XDJ-RX3, on your computer.</p>
+
 <p align="center"><img src="docs/cover-deck.webp" width="100%" alt="xdjrx3-emu, an emulation project for the XDJ RX3: one deck of the console taken apart, with its screen, jog wheel, panel and electronics one above the other"></p>
 
 <p align="center">
@@ -162,6 +168,13 @@ Around the engine, each system has a thin program that opens the window and find
 | **macOS** | In a small virtual machine without a network |
 
 [docs/architecture.md](docs/architecture.md) has the details, and how to build everything.
+
+## The other projects
+
+| | |
+|---|---|
+| **[RX3 Toolkit](https://github.com/stegilamusic/xdj-rx3-toolkit)** | A desktop app for your music library, the stems and the mod, ready on a USB drive |
+| **[XDJ-RX3 Mods](https://github.com/stegilamusic/xdj-rx3-mods)** | A mod that starts from the USB drive: stems, a track list in columns, mixing in key and a light theme. Its pictures come from this emulator |
 
 ## Taking part
 
