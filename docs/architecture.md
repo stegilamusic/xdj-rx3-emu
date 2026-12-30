@@ -52,6 +52,18 @@ A drive is never written to by the firmware directly. It is the lower layer of a
 finished file to the drive: next to the original, read back, renamed over it, with the original kept in *Backups*. If the drive is pulled out, or the computer
 crashes, either the old file or the new one is there, never half of it. If rekordbox has exported to the drive in the meantime, the layer is thrown away.
 
+## A program on a USB drive
+
+When a drive with a file `autoexec.bin` is inserted, the firmware decrypts it with the console's key, mounts the image inside and runs its `autoexec.sh`. Mods are made this
+way: the script changes the player's file, which on the console is only in memory, and starts it again. `bridge/autoexec.py` does the same with the very script of the drive:
+
+- `/root/pdj` is covered by an overlay, thrown away when the console is switched off or on again;
+- the script finds the player in the console's pretended `/proc`, and one frame of the panel from which it reads whether SHIFT is held;
+- the player it starts is the console's own `rbp`, not our `rbp-pi`: `shims/rx3-guest.c` makes the changes of `patch-player.py` in its memory (they are listed in
+  `rbp-pi.words`) and leaves alone the words that the mod has changed.
+
+The script runs as root inside the engine, in the console's chroot. That keeps mistakes in, not somebody who wants to get out: a drive is as trustworthy as whoever made it.
+
 ## Building
 
 Everything is built by [`.github/workflows/build.yml`](../.github/workflows/build.yml), without any firmware. By hand:

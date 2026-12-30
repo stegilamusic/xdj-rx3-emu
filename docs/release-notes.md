@@ -1,3 +1,4 @@
+- **Mods on a USB drive start, as on the real console.** A drive with a file `autoexec.bin` starts it when you insert it: the console starts again with the mod, which stays on until you switch the console off. Hold SHIFT while you insert the drive to leave it out. It is a program: insert only drives you trust.
 - **A steady 60 frames per second, with both decks playing.** The screen went through three conversions for every frame, and the processor could not always keep up: the picture slowed down and the sound with it. Now it is drawn once, as the console does.
 - **The sound no longer speeds up after a hitch.** When the computer was busy for a moment, the music ran to make up for it, then jumped. Now the pace stays the same.
 - **The sound holds even when the computer is busy.** The part that takes most of its time, the ARM interpreter, does the same calculations in about half the time (Windows, Linux x64 and Intel Macs).

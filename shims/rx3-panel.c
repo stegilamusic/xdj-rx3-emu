@@ -282,5 +282,5 @@ static void *listen(void *unused)
 __attribute__((constructor)) static void start(void)
 {
    unsigned long id;
-   if (program_invocation_short_name && !strcmp(program_invocation_short_name, "rbp-pi")) pthread_create(&id, 0, listen, 0);
+   if (program_invocation_short_name && !strncmp(program_invocation_short_name, "rbp", 3)) pthread_create(&id, 0, listen, 0);
 }

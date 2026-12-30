@@ -28,6 +28,7 @@ and the whole console is drawn around them, so you can play it: load two tracks,
 
 - **Decks and mixer**: Both decks, EQ, faders, Beat FX, Sound Color FX, pads, loops, slip and sync. The jog wheels turn and show the cover art.
 - **USB drives**: Drives prepared with rekordbox, straight from the computer. Hot cues, memory cues, history, settings and recordings are written back, and a copy of every file is kept before it is changed.
+- **Mods**: A drive with a file `autoexec.bin` starts it when it is inserted, as on the real console, and the mod stays on until you switch the console off. Hold **SHIFT** while you insert the drive to leave it out. It is a program: insert only drives you trust.
 - **Screen**: 60 frames per second, with touch. Double click or press `Z` to enlarge it.
 - **Sound**: On Windows through ASIO or WASAPI, with a delay of about 10 ms. On Linux and macOS through the emulator's window.
 - **Power**: The console switches off and on, and starts with its own boot screen.

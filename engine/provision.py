@@ -58,29 +58,28 @@ def read_key(data):
     return line[:31] + b"\0"
 
 
-def decrypt(upd, key, progress=lambda part: None):
+def unlock(data, key, start, stop):
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    aes, end = algorithms.AES(key), len(upd) - TRAILER
+    aes = algorithms.AES(key)
+    return b"".join(Cipher(aes, modes.CBC(struct.pack("<I12x", at // SECTOR))).decryptor().update(data[at:at + SECTOR])
+                    for at in range(start, stop, SECTOR))
 
-    def sectors(start, stop):
-        for at in range(start, stop, SECTOR):
-            d = Cipher(aes, modes.CBC(struct.pack("<I12x", at // SECTOR))).decryptor()
-            yield d.update(upd[at:at + SECTOR])
-    if b"".join(sectors(64 * SECTOR, 65 * SECTOR))[1:6] != b"CD001":         # the volume descriptor: no need to decrypt it all to know
+
+def decrypt(upd, key, progress=lambda part: None):
+    end = len(upd) - TRAILER
+    if unlock(upd, key, 64 * SECTOR, 65 * SECTOR)[1:6] != b"CD001":         # the volume descriptor: no need to decrypt it all to know
         raise SetupError("wrong-key", "the key does not open this update")
     out = bytearray()
     for at in range(0, end, 1 << 20):
-        out += b"".join(sectors(at, min(at + (1 << 20), end)))
+        out += unlock(upd, key, at, min(at + (1 << 20), end))
         progress(at / end)
     return bytes(out)
 
 
 # ---------------------------------------------------------------- the image inside
-def iso_files(iso):
-    """{lower-case name: contents} of an ISO 9660 image. Folders are not told apart: the names are all different."""
-    out = {}
-
-    def folder(lba, size, depth=0):
+def iso_tree(iso):
+    """(path, permissions or 0, contents or None for a folder) of everything in an ISO 9660 image, folders first."""
+    def folder(lba, size, inside="", depth=0):
         at, end = lba * 2048, lba * 2048 + size
         while at < end:
             n = iso[at]
@@ -92,18 +91,28 @@ def iso_files(iso):
             where, length, name = struct.unpack_from("<I", r, 2)[0], struct.unpack_from("<I", r, 10)[0], r[33:33 + r[32]]
             if name in (b"\0", b"\1"):
                 continue
+            mode = 0
             rest = r[33 + r[32] + (r[32] + 1) % 2:]         # Rock Ridge: the true name
             while len(rest) > 4 and rest[2] > 4:
                 if rest[:2] == b"NM":
                     name = rest[5:rest[2]]
+                elif rest[:2] == b"PX":
+                    mode = struct.unpack_from("<I", rest, 4)[0] & 0o777
                 rest = rest[rest[2]:]
-            if r[25] & 2:
-                if depth < 8:
-                    folder(where, length, depth + 1)
-            else:
-                out[name.decode("latin-1").split(";")[0].lower()] = iso[where * 2048:where * 2048 + length]
-    folder(struct.unpack_from("<I", iso, 0x8000 + 158)[0], struct.unpack_from("<I", iso, 0x8000 + 166)[0])
-    return out
+            name = name.decode("latin-1").split(";")[0]
+            if not name or "/" in name or name in (".", ".."):
+                raise SetupError("damaged", "a bad name in the image")
+            if not r[25] & 2:
+                yield inside + name, mode, iso[where * 2048:where * 2048 + length]
+            elif depth < 8:
+                yield inside + name, mode, None
+                yield from folder(where, length, inside + name + "/", depth + 1)
+    yield from folder(struct.unpack_from("<I", iso, 0x8000 + 158)[0], struct.unpack_from("<I", iso, 0x8000 + 166)[0])
+
+
+def iso_files(iso):
+    """{lower-case name: contents}. Folders are not told apart: in the update the names are all different."""
+    return {path.rsplit("/", 1)[-1].lower(): data for path, _, data in iso_tree(iso) if data is not None}
 
 
 def uncramfs(img, dest, progress=lambda part: None):
@@ -292,7 +301,8 @@ def dress(root, data, lib):
     for name in ("rx3shim.so", "rx3-boot.so"):               # a new file and a rename: qemu may still be reading the old one
         shutil.copyfile(os.path.join(lib, name), os.path.join(root, "lib", name + ".new"))
         os.replace(os.path.join(root, "lib", name + ".new"), os.path.join(root, "lib", name))
-    if not run("patch-player.py", os.path.join(root, "root/pdj/rbp"), os.path.join(lib, "rx3-clock.bin"), os.path.join(root, "root/pdj/rbp-pi.new")):
+    if not run("patch-player.py", os.path.join(root, "root/pdj/rbp"), os.path.join(lib, "rx3-clock.bin"), os.path.join(root, "root/pdj/rbp-pi.new"),
+               os.path.join(root, "root/pdj/rbp-pi.words")):
         raise SetupError("version", "the player is not the one expected")
     os.replace(os.path.join(root, "root/pdj/rbp-pi.new"), os.path.join(root, "root/pdj/rbp-pi"))
     if not os.path.exists(os.path.join(root, "opt/rx3-boot/boot.json")):

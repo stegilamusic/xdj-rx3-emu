@@ -24,7 +24,8 @@ producing anything. The original rbp is not touched. The sites up to 0x3c6654 ar
             goes through HOTCUE_COLOR (placed in GpioManager::run, which no longer runs): if the pad is new, it first has the firmware's
             own function assign the colour, the same one the interface calls right after. Colours already in the track do not change.
 
-Usage: patch-player.py <rbp> <rx3-clock.bin> <rbp-pi>
+Usage: patch-player.py <rbp> <rx3-clock.bin> <rbp-pi> [words]
+words: the same changes one by one (address, before, after), for shims/rx3-guest.c
 """
 import hashlib, pathlib, struct, sys
 
@@ -109,5 +110,9 @@ words(T, 0xe59034b4,                                         # ldr r3, [r0, #120
 words(0x2be24c, branch(0x2be24c, T, True))                   # bl HOTCUE_COLOR
 
 dst.write_bytes(b)
+if len(sys.argv) > 4:
+    old, n = src.read_bytes(), len(b) // 4
+    pairs = zip(struct.unpack_from(f"<{n}I", old), struct.unpack_from(f"<{n}I", b))
+    pathlib.Path(sys.argv[4]).write_bytes(b"".join(struct.pack("<3I", BASE + i * 4, o, w) for i, (o, w) in enumerate(pairs) if o != w))
 dst.chmod(0o755)
 print(f"{dst} written ({len(b)} bytes), clock {len(code)} bytes, sha256 {hashlib.sha256(b).hexdigest()}")

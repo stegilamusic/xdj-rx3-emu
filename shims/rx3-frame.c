@@ -41,7 +41,7 @@ void rx3_vsync(void)
 
 __attribute__((constructor)) static void rx3_frame_init(void)
 {
-   if (!program_invocation_short_name || strcmp(program_invocation_short_name, "rbp-pi")) return;
+   if (!program_invocation_short_name || strncmp(program_invocation_short_name, "rbp", 3)) return;
    int f = open("/tmp/rx3-frame", 02 | 0100, 0644);      /* O_RDWR | O_CREAT */
    if (f < 0) return;
    if (!ftruncate(f, 64)) {

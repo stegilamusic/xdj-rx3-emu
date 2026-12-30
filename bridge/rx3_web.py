@@ -76,10 +76,12 @@ from http.server import BaseHTTPRequestHandler
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from autoexec import Autoexec                        # noqa: E402
 from server import LOCAL_HOSTS, make_server          # noqa: E402
 
 W, H = 1280, 800
 FRAME = W * H * 2           # RGB565
+MOD_FOLDERS = ("RX3_RUNTIME", "RX3_STEMS")           # of rx3-toolkit, next to autoexec.bin: settings, samples, stems
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -136,15 +138,20 @@ class Fifo:
 class Control:
     """Comandi verso control-shim (tasti, manopole, fader, jog)."""
 
+    SHIFT = 0x4103
+
     def __init__(self, fifo):
         self.fifo = fifo
         self.panel = None              # the panel's positions (see Panel), if there is one
+        self.shift = set()             # decks whose SHIFT is held
         self.zero, self.zcond = {}, threading.Condition()
         threading.Thread(target=self._zeros, daemon=True).start()
 
     def key(self, key, op, ch=0, value=0, analog=0.0, extra=0):
         if self.panel is not None:
             self.panel.note(key, op, ch, value, analog)
+        if key == self.SHIFT and op in (0, 2):
+            (self.shift.discard if op else self.shift.add)(ch)
         return self.fifo.write(struct.pack("<iiiifi", key, op, ch, value, analog, extra))
 
     def tap(self, key, ch=0):
@@ -1054,6 +1061,7 @@ class UsbStick:
         self.source, self.name, self.again, self.again_name = None, "", None, ""
         self.drop = False                   # asked to eject while the insertion is still waiting for the console
         self.lock, self.cut = threading.RLock(), threading.Event()
+        self.program = None                 # Autoexec: starts what the drive carries for the console
         self.inserted, self.busy, self.count, self.state, self.using_tests = False, False, 0, "ejected", False
 
     def info(self):
@@ -1083,9 +1091,9 @@ class UsbStick:
         for base, dirs, files in os.walk(self.src):
             dirs.sort()
             rel = os.path.relpath(base, self.src)
-            pioneer = rel.split(os.sep)[0] == "PIONEER"    # export rekordbox: tutto
+            whole = rel.split(os.sep)[0] in ("PIONEER", *MOD_FOLDERS)      # what rekordbox exports and what a mod keeps: everything
             for f in sorted(files):
-                if pioneer or f.lower().endswith(AUDIO_EXT):
+                if whole or f.lower().endswith(AUDIO_EXT) or rel == "." and f == Autoexec.NAME:
                     out.append((os.path.join(base, f), os.path.normpath(os.path.join(rel, f))))
         return out
 
@@ -1094,8 +1102,8 @@ class UsbStick:
         self.using_tests = not any(r.lower().endswith(AUDIO_EXT) for _, r in files)
         if self.using_tests:
             make_test_tracks(self.tracks)
-            files = [(os.path.join(self.tracks, f), f) for f in sorted(os.listdir(self.tracks))
-                     if f.lower().endswith(AUDIO_EXT)]
+            files = [(p, r) for p, r in files if r == Autoexec.NAME or r.split(os.sep)[0] in MOD_FOLDERS]
+            files += [(os.path.join(self.tracks, f), f) for f in sorted(os.listdir(self.tracks)) if f.lower().endswith(AUDIO_EXT)]
         layer = os.path.join(self.layers, f"folder{self.slot}")
         wanted = set()
         for sp, rel in files:      # copies only what is new or has changed
@@ -1231,6 +1239,10 @@ class UsbStick:
             self._go_on(1.5)
             self.mnt.write(f"mount {self.guest}".encode())
             self.inserted, self.state = True, "inserted"
+            if self.program and self.program.on(self.dst):          # a mod: the player starts again with it
+                self.state = "starting the mod…"
+                self.program.run(self.dst, self.guest, self.cut)
+                self.state = "inserted"
         except Restarted:                  # `reset` waits outside: it detaches everything, then the drive is put in again from the beginning
             self.again, self.again_name = source, self.name
         except OSError:
@@ -1571,6 +1583,7 @@ class Player:
         self.lock, self.proc, self.started = threading.Lock(), None, None
         self.log_lock, self.log_seen = threading.Lock(), [None, 0, {k: False for k in self.MARKS}]
         self.stopping, self.retries = False, 0
+        self.program, self.handed = None, False      # Autoexec; the script of a USB drive is in charge of the player
         self.arm = ArmLoader(chroot)
         self.arm.prepare()
         if not self.arm.ensure():
@@ -1616,7 +1629,7 @@ class Player:
                 with self.lock:
                     p, started = self.proc, self.started
                     dead = p is not None and p.poll() is not None and not self.stopping
-                    dead = dead and self.on
+                    dead = dead and self.on and not self.handed
                 if dead and started and time.time() - started < 60 and self.retries < self.AUTO_RETRIES:
                     self.retries += 1
                     try:
@@ -1683,13 +1696,56 @@ class Player:
             if on != self.on:
                 self.start() if on else self.stop()
 
-    def _dark(self):
-        """Black screen and no lamps, sound or cover art: what would be left of the player that is gone."""
+    # ---- a USB drive with a program for the console (autoexec.py); all with self.lock held
+    def hand_over(self):
+        """From now on a script starts and stops the player. Returns the descriptor for the log of the players it will start."""
+        self.handed = True
         try:
-            with open(os.path.join(self.chroot, "dev/fb0"), "r+b") as f:
-                f.write(bytes(FRAME))
+            os.unlink(self.log + ".next")
         except OSError:
             pass
+        return os.open(self.log + ".next", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+
+    def lost(self):
+        """The player has quit, or the script has stopped it. The picture stays on the screen, as on the console."""
+        try:
+            os.replace(self.log + ".next", self.log)
+        except OSError:                         # not the script: the player quit by itself, and the next one writes in the same log
+            try:
+                shutil.copyfile(self.log, self.log + ".crash")
+                os.truncate(self.log, 0)
+            except OSError:
+                pass
+        if self.proc is not None:
+            self.proc.poll()
+        for f in self.fifos:
+            f.reset()
+        self._dark(screen=False)
+        self._contacts()
+
+    def adopt(self, proc):
+        self.proc, self.started = proc, time.time()
+        print(f"player started from the USB drive (pid {proc.pid})", flush=True)
+
+    def ready(self):
+        return self.proc is not None and self.proc.poll() is None and self._log_flags()["control_ready"]
+
+    def taken_back(self):
+        """The script has finished. If the player is still the one before, everything is as it was."""
+        self.handed = not isinstance(self.proc, subprocess.Popen)
+        try:
+            os.unlink(self.log + ".next")
+        except OSError:
+            pass
+
+    def _dark(self, screen=True):
+        """Black screen and no lamps, sound or cover art: what would be left of the player that is gone."""
+        if screen:
+            try:
+                with open(os.path.join(self.chroot, "dev/fb0"), "r+b") as f:
+                    f.write(bytes(FRAME))
+            except OSError:
+                pass
         for name in ("rx3-master.raw", "rx3-cue.raw", "rx3-leds", "rx3-frame", "rx3-art1.jpg", "rx3-art2.jpg"):
             try:
                 os.unlink(os.path.join(self.chroot, "tmp", name))
@@ -1708,12 +1764,17 @@ class Player:
             print(f"contacts not reset: {e}", flush=True)
 
     def _stop(self):
+        if self.program:
+            self.program.kill()
         if self.proc and self.proc.poll() is None:
             try:
                 os.killpg(self.proc.pid, signal.SIGKILL)
             except OSError:
                 pass
             self.proc.wait()
+        self.handed = False
+        if self.program:                        # what a USB drive had started was only in memory
+            self.program.clear()
 
     def tail(self, nbytes=8192):
         try:
@@ -1933,7 +1994,7 @@ def make_handler(player, screen, control, touch, audio, usb, jog, panel, rt, pc,
         st["usb"] = [usb.sticks[k].info() for k in sorted(usb.sticks)]
         st["pc_changes"] = pc.changes if pc.online() else -1
         st["art"], st["sound"] = art_marks(st["alive"]), sound.info()
-        st["pages"], st["leaving"] = len(live), usb.leaving
+        st["pages"], st["leaving"], st["mod"] = len(live), usb.leaving, player.program.state if player.program else ""
         return st
 
     class Handler(BaseHTTPRequestHandler):
@@ -2302,6 +2363,10 @@ def main():
     player = Player(a.chroot, a.bin, a.log, [control_fifo, touch_fifo],
                     on_start=[panel.cancel] + [s.reset for s in sticks.values()] + [panel.restart], on_stop=[panel.cancel])
     settings, sound = Settings(a.chroot, control), PcSound(pc.token)
+    program = player.program = Autoexec(player, control, os.path.join(a.layers, "autoexec-memory"), OVERLAY)
+    program.on_start.append(panel.restart)
+    for s in sticks.values():
+        s.program = program
     usb.starting = lambda: player.on and not panel.ready
     panel.on_ready += [settings.first_time, settings.at_start, usb.reinsert, usb.put_back]
     screen = Screen(os.path.join(a.chroot, "dev/fb0"), os.path.join(a.chroot, "tmp/rx3-frame"), player.boot.out, a.fps)

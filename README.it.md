@@ -28,6 +28,7 @@ intorno c'è tutta la console disegnata, da suonare: si caricano due brani, si m
 
 - **Deck e mixer**: I due deck, equalizzatori, fader, Beat FX, Sound Color FX, pad, loop, slip e sync. I jog girano e mostrano le copertine.
 - **Chiavette USB**: Quelle preparate con rekordbox, direttamente dal computer. Hot cue, memory cue, cronologia, impostazioni e registrazioni vengono riscritti sulla chiavetta, e di ogni file si tiene una copia prima di cambiarlo.
+- **Mod**: Una chiavetta con un file `autoexec.bin` lo avvia quando la si inserisce, come sulla console vera, e la mod resta attiva finché non si spegne la console. Per non avviarla si tiene premuto **SHIFT** mentre si inserisce la chiavetta. È un programma: inserire solo chiavette di cui ci si fida.
 - **Schermo**: 60 fotogrammi al secondo, con il tocco. Doppio clic o `Z` per ingrandirlo.
 - **Suono**: Su Windows con ASIO o WASAPI, con un ritardo di circa 10 ms. Su Linux e macOS dalla finestra dell'emulatore.
 - **Accensione**: La console si spegne e si accende, e parte con la sua schermata di avvio.

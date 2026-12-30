@@ -1397,9 +1397,15 @@ addEventListener("blur", () => [...held.keys()].forEach(keyUp));
 const setState = (cls, text) => { const e = $("#state"); e.className = "state " + cls; if (e.textContent !== TR(text)) e.textContent = TR(text); };
 link.on.up = () => { nativeSent = ""; restorePanel(); readDrives(); };
 link.on.down = () => { setState("bad", "Disconnected"); };
-let wasReady = null;
+let wasReady = null, modWas = null;
+function modNotice(mod) {      // a USB drive with autoexec.bin: the console starts again with what is in it (autoexec.py)
+  if (mod === modWas) return; const first = modWas === null; modWas = mod; if (first) return;
+  if (mod === "starting") toast("There is a mod on the USB drive: the console starts again with it", 0, 0, 9000);
+  else if (mod === "active") toast("The mod is on. It stays on until you switch the console off", 0, 0, 7000);
+  else if (/^not started: /.test(mod)) toast(`The mod was not started: ${mod.slice(13)}`, 0, 0, 12000);
+}
 link.on.status = s => {
-  showPower(s); setState(!powered ? "" : dead(s) ? "bad" : s.control_ready ? "ok" : "warn", !powered ? "Switched off" : dead(s) ? "Stopped" : s.control_ready ? "Running" : "Starting");
+  showPower(s); setState(!powered ? "" : dead(s) ? "bad" : s.control_ready ? "ok" : "warn", !powered ? "Switched off" : dead(s) ? "Stopped" : s.control_ready ? s.mod === "active" ? "Running with the mod" : "Running" : "Starting"); modNotice(s.mod || "");
   stats.fps = s.fps; soundStatus(s.sound); for (const ch of [1, 2]) jogs[ch].art(s.art?.[ch - 1] || "");
   if (s.control_ready && wasReady === false) restorePanel(); wasReady = s.control_ready;
   for (const u of s.usb) { usbState[u.slot] = u; drawUsb(u.slot); }

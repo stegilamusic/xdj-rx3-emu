@@ -9,7 +9,7 @@ SHIM=(-shared -fPIC -O2 -fomit-frame-pointer -fno-builtin -nostdlib -Wall)
 
 # LD_PRELOAD of the player
 "$CC" -c -fPIC -O2 -fomit-frame-pointer -fno-builtin -march=armv7-a -marm -mfpu=neon -mfloat-abi=softfp -Wall -o "$T/blit.o" "$S/rx3-blit.c"
-"$CC" "${SHIM[@]}" -o "$OUT/rx3shim.so" "$S"/rx3-{dev,pcm,panel,perf,frame,inode}.c "$S"/third_party/nanocodium/{wsl-shim,g2d-shim}.c "$T/blit.o"
+"$CC" "${SHIM[@]}" -o "$OUT/rx3shim.so" "$S"/rx3-{dev,pcm,panel,perf,frame,inode,guest}.c "$S"/third_party/nanocodium/{wsl-shim,g2d-shim}.c "$T/blit.o"
 # LD_PRELOAD of the firmware's boot animation
 "$CC" "${SHIM[@]}" -o "$OUT/rx3-boot.so" "$S/rx3-boot.c"
 # Code that patch-player.py puts inside the player: it must not need relocation
