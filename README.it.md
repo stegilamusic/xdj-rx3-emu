@@ -161,6 +161,13 @@ Intorno al motore, ogni sistema ha un programma sottile che apre la finestra e t
 
 I dettagli, e come si costruisce tutto, sono in [docs/architecture.md](docs/architecture.md) (in inglese).
 
+## Gli altri progetti
+
+| | |
+|---|---|
+| **[RX3 Toolkit](https://github.com/stegilamusic/xdj-rx3-toolkit)** | Un'app per computer per la libreria musicale, gli stems e la mod, pronti su una chiavetta USB |
+| **[XDJ-RX3 Mods](https://github.com/stegilamusic/xdj-rx3-mods)** | Una mod che parte dalla chiavetta: stems, lista dei brani a colonne, mix in tonalità e tema chiaro. Le sue schermate vengono da questo emulatore |
+
 ## Partecipare
 
 Segnalazioni, traduzioni e correzioni sono benvenute: [CONTRIBUTING.md](CONTRIBUTING.md) spiega come, in inglese; si può scrivere anche in italiano.

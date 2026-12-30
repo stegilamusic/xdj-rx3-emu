@@ -162,6 +162,13 @@ Around the engine, each system has a thin program that opens the window and find
 
 [docs/architecture.md](docs/architecture.md) has the details, and how to build everything.
 
+## The other projects
+
+| | |
+|---|---|
+| **[RX3 Toolkit](https://github.com/stegilamusic/xdj-rx3-toolkit)** | A desktop app for your music library, the stems and the mod, ready on a USB drive |
+| **[XDJ-RX3 Mods](https://github.com/stegilamusic/xdj-rx3-mods)** | A mod that starts from the USB drive: stems, a track list in columns, mixing in key and a light theme. Its pictures come from this emulator |
+
 ## Taking part
 
 Bug reports, translations and fixes are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how. Reports from people who use it on a Mac are
