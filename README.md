@@ -4,7 +4,7 @@
 
 <p align="center">The original firmware of the Pioneer DJ XDJ-RX3, on your computer.</p>
 
-<p align="center"><img src="docs/cover-deck.webp" width="100%" alt="xdjrx3-emu, an emulation project for the XDJ RX3: one deck of the console taken apart, with its screen, jog wheel, panel and electronics one above the other"></p>
+<p align="center"><img src="docs/cover-3d.webp" width="100%" alt="xdjrx3-emu, an emulation project for the XDJ RX3: one deck of the console in 3D, taken apart, with the jog wheel, the panel with its keys and pads, the electronics and the case one above the other"></p>
 
 <p align="center">
 <a href="https://github.com/stegilamusic/xdj-rx3-emu/releases/latest"><img src="https://img.shields.io/github/v/release/stegilamusic/xdj-rx3-emu?label=release&color=1f62e6" alt="Latest release"></a>
