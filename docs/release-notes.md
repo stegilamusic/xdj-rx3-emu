@@ -4,6 +4,7 @@
 - **The sound holds even when the computer is busy.** The part that takes most of its time, the ARM interpreter, does the same calculations in about half the time (Windows, Linux x64 and Intel Macs).
 - **The window takes about half the processor.** Rings, meters and lamps are left to the graphics card.
 - **Windows: the installer puts in Windows Subsystem for Linux if it is missing.** Before, the emulator stopped at the first start and asked you to install it. Windows asks for permission, then the computer has to be restarted, and the emulator opens by itself. This makes the download larger.
+- **A new icon**, the console in white on blue. The start window no longer shows it.
 
 New in 1.0.3:
 
